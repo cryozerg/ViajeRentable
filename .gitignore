@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+.kotlin/
+.idea/
+.DS_Store
+local.properties
+keystore.properties
+app/keystore/
+app/build/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+/dist/
+/docs/ViajeRentable-v1.0.0-release.apk

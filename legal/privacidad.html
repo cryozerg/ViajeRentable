@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Política de privacidad de Viaje Rentable</title>
+</head>
+<body>
+  <h1>Política de privacidad de Viaje Rentable</h1>
+  <p><strong>Vigencia:</strong> 24 de noviembre de 2026</p>
+  <p>Viaje Rentable es una aplicación para Android que ayuda a conductores de aplicaciones de viaje a estimar si una oferta cubre sus costos y deja ganancia. Esta política explica qué datos trata la app, con qué finalidad y qué opciones tenés.</p>
+
+  <h2>1. Responsable del tratamiento</h2>
+  <p>El responsable de los datos es <strong>Jonathan Eduardo Gutiérrez Lefort</strong>, desarrollador independiente de Viaje Rentable.</p>
+  <p>Podés contactarnos en <strong>artanix2013@gmail.com</strong> para cualquier consulta, corrección o eliminación de datos.</p>
+
+  <h2>2. Datos que tratamos y para qué</h2>
+  <table>
+    <thead>
+      <tr><th>Categoría</th><th>Datos</th><th>Finalidad</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Cuenta</td><td>Correo electrónico y contraseña. En modo local se guarda solo el correo y un hash PBKDF2 con sal (nunca la contraseña en texto plano); con Firebase los gestiona Firebase Authentication</td><td>Identificarte, separar tus datos y, si corresponde, sincronizar preferencias entre dispositivos</td></tr>
+      <tr><td>Datos del vehículo y preferencias</td><td>Marca, modelo, año, tipo de motor, octanaje, consumo (km/L, km/kWh), precio de combustible o costo por kWh, mínimos de rentabilidad y opciones del globo</td><td>Calcular el costo y la rentabilidad de cada viaje</td></tr>
+      <tr><td>Historial y ganancias</td><td>Últimas 200 ofertas analizadas por cuenta, con tarifa, distancia, tiempo, veredicto, texto leído y si las marcaste como aceptadas</td><td>Mostrar tu historial y sumar la ganancia neta de los viajes que aceptaste</td></tr>
+      <tr><td>Texto de ofertas de viaje</td><td>Texto de notificaciones de apps de viaje (Uber, DiDi, Cabify, InDrive), texto leído mediante el servicio de accesibilidad y texto reconocido por OCR en pantalla</td><td>Extraer tarifa, distancia y duración para mostrar el resultado en el globo</td></tr>
+      <tr><td>Información publicitaria</td><td>Identificadores de publicidad de Google, datos técnicos del dispositivo e interacciones con anuncios, según tu consentimiento</td><td>Mostrar anuncios y medir su rendimiento</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Datos que NO recopilamos</h3>
+  <p>La app no solicita contactos, fotos, cámara, micrófono ni ubicación precisa. No ofrece compras dentro de la app ni solicita datos de pago.</p>
+
+  <h3>Sobre el texto de las ofertas</h3>
+  <p>El análisis del texto de notificaciones, accesibilidad y OCR se realiza <strong>en tu dispositivo</strong>. La app no envía ese texto a nuestros servidores ni a terceros para su procesamiento. El reconocimiento de texto (ML Kit de Google) se ejecuta localmente.</p>
+  <p>Con fines de diagnóstico, la app conserva en tu dispositivo el último texto leído, el último paquete de origen y contadores de lecturas. Las ofertas que se guarden en el historial permanecen asociadas a tu cuenta local hasta que las borres o borres los datos de la app desde Ajustes del sistema de Android. La app no detecta automáticamente qué ofertas aceptaste: solo cuenta como ganancia las que marcás vos.</p>
+
+  <h3>Sincronización en la nube</h3>
+  <p>Si Firebase está configurado e iniciás sesión, los datos del vehículo y las preferencias se guardan también en Firebase Firestore, asociados al identificador único de tu cuenta. En modo local, la cuenta, el vehículo, las preferencias, el historial y las ganancias permanecen solo en tu dispositivo, separados por correo. El historial no se sincroniza con Firebase.</p>
+
+  <h2>3. Permisos que solicita la app</h2>
+  <ul>
+    <li><strong>Acceso a notificaciones:</strong> leer ofertas de apps de viaje.</li>
+    <li><strong>Servicio de accesibilidad:</strong> leer el texto visible de esas apps sin capturar pantalla. Podés desactivarlo cuando quieras en Ajustes del sistema.</li>
+    <li><strong>Captura de pantalla (Media Projection) y servicio en primer plano:</strong> reconocer texto en pantalla mediante OCR cuando activás esa función. Se muestra una notificación permanente mientras está activa.</li>
+    <li><strong>Superposición sobre otras apps:</strong> mostrar el globo con el resultado.</li>
+    <li><strong>Ignorar optimizaciones de batería:</strong> mantener el análisis activo mientras conduzco.</li>
+    <li><strong>Internet y estado de la red:</strong> sincronización con Firebase y publicidad.</li>
+  </ul>
+  <p>Ninguno de estos permisos se usa para grabar audio, tomar capturas con fines distintos del OCR ni realizar acciones automáticas en tu nombre.</p>
+
+  <h2>4. Servicios de terceros</h2>
+  <ul>
+    <li><strong>Google Firebase (Authentication y Firestore):</strong> cuenta de usuario y sincronización de preferencias. Sus prácticas se rigen por la política de privacidad de Google.</li>
+    <li><strong>Google AdMob y User Messaging Platform (UMP):</strong> muestra de anuncios y gestión del consentimiento publicitario. Pueden recopilar identificadores de publicidad, información del dispositivo e interacciones con anuncios.</li>
+    <li><strong>ML Kit Text Recognition:</strong> reconocimiento de texto en el dispositivo.</li>
+  </ul>
+
+  <h2>5. Publicidad y tus opciones</h2>
+  <p>Cuando la publicidad está habilitada, la app muestra anuncios de AdMob. Antes de solicitar anuncios te presentamos el formulario de consentimiento de Google (UMP), donde podés aceptar o rechazar la personalización según corresponda a tu región. Podés volver a abrir ese formulario en <strong>Ajustes → Opciones de privacidad</strong>.</p>
+  <p>La app no ofrece una opción de pago para quitar anuncios; sus ingresos provienen de la publicidad mostrada.</p>
+
+  <h2>6. Conservación de los datos</h2>
+  <ul>
+    <li>Los datos de cada cuenta local, incluido el historial, se conservan hasta que desinstalás la app o borrás sus datos desde Android. Podés borrar el historial desde la pestaña Historial sin afectar al resto de la cuenta.</li>
+    <li>Los datos sincronizados en Firebase se conservan mientras tengas tu cuenta. Podés pedir su eliminación escribiéndonos a <strong>artanix2013@gmail.com</strong>.</li>
+    <li>El estado de la compra se conserva en el dispositivo y se verifica con Google Play.</li>
+  </ul>
+
+  <h2>7. Seguridad</h2>
+  <p>La comunicación con Firebase y Google Play se realiza mediante conexiones cifradas (TLS). Los datos locales se guardan en el almacenamiento privado de la app y las contraseñas de cuentas locales se derivan con PBKDF2 + sal. Ningún sistema es absolutamente seguro, por lo que te recomendamos mantener tu dispositivo actualizado y protegido.</p>
+
+  <h2>8. Tus derechos</h2>
+  <p>Podés:</p>
+  <ul>
+    <li>Acceder, corregir o eliminar tus datos escribiéndonos a <strong>artanix2013@gmail.com</strong>.</li>
+    <li>Revocar en cualquier momento los permisos de notificaciones, accesibilidad, superposición o captura de pantalla desde los Ajustes del sistema.</li>
+    <li>Cambiar o retirar tu consentimiento publicitario desde <strong>Ajustes → Opciones de privacidad</strong>.</li>
+    <li>Cerrar sesión desde <strong>Ajustes → Cerrar sesión</strong>.</li>
+    <li>Borrar tu cuenta local y sus datos borrando los datos de la app desde Android (no existe recuperación desde un servidor).</li>
+    <li>Solicitar la eliminación de tu cuenta y de los datos asociados en Firebase.</li>
+  </ul>
+
+  <h2>9. Menores</h2>
+  <p>Viaje Rentable está destinada a conductores adultos. No está dirigida a menores de 13 años (o de la edad mínima exigida en tu país) y no recopilamos conscientemente datos de menores. Si considerás que un menor nos proporcionó datos, contactanos para eliminarlos.</p>
+
+  <h2>10. Cambios en esta política</h2>
+  <p>Podemos actualizar esta política para reflejar cambios en la app o en los servicios de terceros. La versión vigente será siempre la que se muestra desde el enlace «Política de privacidad» dentro de la app, con su fecha de actualización.</p>
+
+  <h2>11. Contacto</h2>
+  <p>Para consultas, correcciones o eliminación de datos:</p>
+  <p><strong>Jonathan Eduardo Gutiérrez Lefort</strong><br>Correo: <strong>artanix2013@gmail.com</strong></p>
+</body>
+</html>

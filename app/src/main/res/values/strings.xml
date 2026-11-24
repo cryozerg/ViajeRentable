@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Viaje Rentable</string>
+    <string name="notification_listener_label">Viaje Rentable - lector de avisos de viajes</string>
+    <string name="accessibility_service_label">Viaje Rentable - lector de ofertas</string>
+</resources>
