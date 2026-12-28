@@ -71,7 +71,7 @@ class OverlayController private constructor(private val context: Context) {
         val accentText = verdictTextColor(analysis.verdict)
         val (card, grip, close) = buildCard(accent, accentText, analysis, currency, todayNet, todayTrips)
         val params = WindowManager.LayoutParams(
-            (344f * density).roundToInt(),
+            (308f * density).roundToInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -118,9 +118,9 @@ class OverlayController private constructor(private val context: Context) {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = border
-            elevation = 14f * density
+            elevation = 12f * density
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            setPadding(dp(16), dp(12), dp(14), dp(14))
+            setPadding(dp(12), dp(10), dp(10), dp(10))
         }
 
         // Top: veredicto + cerrar
@@ -167,14 +167,14 @@ class OverlayController private constructor(private val context: Context) {
         // Principal (centrado): "Recibes"
         card.addView(TextView(context).apply {
             text = "Recibes"
-            textSize = 12f
+            textSize = 11f
             setTextColor(Color.rgb(180, 235, 205))
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(8), 0, dp(2))
+            setPadding(0, dp(6), 0, dp(1))
         })
         card.addView(TextView(context).apply {
             text = money(analysis.payout, currency)
-            textSize = 34f
+            textSize = 28f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_HORIZONTAL
@@ -186,9 +186,9 @@ class OverlayController private constructor(private val context: Context) {
         val compare = "Oferta ${money(analysis.grossFare, currency)}  −  App ${money(withheld, currency)} (${formatInt(pct)}%)  =  ${money(analysis.payout, currency)}"
         card.addView(TextView(context).apply {
             text = buildCompareLine(compare, currency, analysis)
-            textSize = 11.5f
+            textSize = 10.5f
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(6), 0, dp(10))
+            setPadding(0, dp(4), 0, dp(8))
         })
 
         // Neto real (tras combustible) destacado
@@ -197,20 +197,20 @@ class OverlayController private constructor(private val context: Context) {
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 14f * density
+                cornerRadius = 12f * density
                 setColor(Color.rgb(24, 46, 38))
             }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
         netRow.addView(TextView(context).apply {
             text = "Neto real (tras combustible)"
-            textSize = 11.5f
+            textSize = 10.5f
             setTextColor(Color.rgb(180, 235, 205))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         netRow.addView(TextView(context).apply {
             text = money(analysis.net, currency)
-            textSize = 20f
+            textSize = 17f
             setTextColor(accentText)
             typeface = Typeface.DEFAULT_BOLD
         })
@@ -221,10 +221,10 @@ class OverlayController private constructor(private val context: Context) {
         val perHour = "${money(analysis.effectivePerHour, currency)}/h"
         card.addView(TextView(context).apply {
             text = "$perKm real  ·  $perHour  ·  ${formatNumber(analysis.distanceKm)} km  ·  ${formatInt(analysis.minutes)} min"
-            textSize = 11.5f
+            textSize = 10f
             setTextColor(Color.rgb(210, 220, 215))
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(10), 0, dp(8))
+            setPadding(0, dp(8), 0, dp(6))
         })
 
         // Barra meta
@@ -241,7 +241,7 @@ class OverlayController private constructor(private val context: Context) {
             })
             row.addView(TextView(context).apply {
                 text = String.format(Locale.getDefault(), "%.0f%% meta", ratio * 100.0)
-                textSize = 11f
+                textSize = 10f
                 setTextColor(accentText)
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(8), 0, 0, 0)
