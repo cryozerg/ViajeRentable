@@ -22,7 +22,17 @@ object OfferProcessor {
         val distance = parsed.distanceKm ?: 0.0
         val minutes = parsed.minutes ?: 0.0
         val fare = parsed.fare ?: 0.0
-        if (distance <= 0.0 || fare <= 0.0) return
+        val isCompletionSignal = parsed.status == com.cryozerg.viajerentable.domain.TripStatus.ACCEPTED ||
+            parsed.status == com.cryozerg.viajerentable.domain.TripStatus.COMPLETED
+        // Para ofertas necesitamos distancia+tarifa. Para señales de viaje aceptado/completado,
+        // basta la tarifa (o un match por oferta pendiente reciente).
+        if (fare <= 0.0) {
+            if (isCompletionSignal) {
+                repository.autoAcceptLatestPending(parsed.paymentMethod, source, text.take(500))
+            }
+            return
+        }
+        if (!isCompletionSignal && distance <= 0.0) return
 
         val signature = "${text.trim().hashCode()}|$distance|$minutes|$fare"
         val now = SystemClock.elapsedRealtime()
@@ -41,7 +51,29 @@ object OfferProcessor {
             platform = platformSettings.activeRate(),
             platformName = platformSettings.activeLabel(),
         )
-        repository.recordOffer(analysis, source, text.take(500))
+
+        when (parsed.status) {
+            com.cryozerg.viajerentable.domain.TripStatus.CANCELED -> {
+                // No registrar como ingreso; solo mostrar oferta si ya había.
+                return
+            }
+            com.cryozerg.viajerentable.domain.TripStatus.ACCEPTED,
+            com.cryozerg.viajerentable.domain.TripStatus.COMPLETED -> {
+                repository.latestOfferRecordId = 0L
+                repository.recordOffer(analysis, source, text.take(500))
+                // recordOffer guardó como no aceptado; lo convertimos automáticamente.
+                val latestId = repository.latestOfferRecordId
+                if (latestId != 0L) {
+                    repository.autoAcceptFromSignal(analysis, source, text.take(500), parsed.paymentMethod)
+                } else {
+                    repository.autoAcceptFromSignal(analysis, source, text.take(500), parsed.paymentMethod)
+                }
+            }
+            com.cryozerg.viajerentable.domain.TripStatus.OFFER -> {
+                repository.recordOffer(analysis, source, text.take(500))
+            }
+        }
+
         if (settings.overlayEnabled) {
             val today = repository.todaySummary()
             OverlayController.get(context).show(

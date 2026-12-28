@@ -116,11 +116,19 @@ fun JornadaScreen(
                 }
             }
 
-            Button(
-                onClick = { showAcceptDialog = true },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-            ) { Text("✓  Aceptar y registrar viaje") }
+            SectionCard("Registro automático") {
+                Text(
+                    "La app detecta automáticamente los viajes aceptados/finalizados desde la accesibilidad " +
+                        "y calcula efectivo/tarjeta cuando la pantalla lo indica. No necesitas marcar cada viaje.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = { showAcceptDialog = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("+ Agregar viaje manual (corrección)") }
+            }
 
             SectionCard("Desglose de la jornada") {
                 DetailRow("Tarifa bruta total", money(summary.grossFare, currency))
@@ -130,6 +138,7 @@ fun JornadaScreen(
                 DetailRow("Recibido de la app (payout)", money(summary.payout, currency))
                 DetailRow("Efectivo recibido", money(summary.cashReceived, currency))
                 DetailRow("Tarjeta recibida", money(summary.cardReceived, currency))
+                DetailRow("Sin método detectado", money(summary.unknownReceived, currency))
                 DetailRow("Propinas y bonos", "+${money(summary.tips + summary.bonuses, currency)}")
                 DetailRow("Combustible / energía", "-${money(summary.fuelCost, currency)}")
             }
@@ -138,7 +147,7 @@ fun JornadaScreen(
             if (trips.isEmpty()) {
                 SectionCard("Sin viajes registrados hoy") {
                     Text(
-                        "Toca «Aceptar y registrar viaje» para guardar un viaje con su comisión, forma de pago y ganancia real.",
+                        "Cuando aceptes o finalices un viaje, la app lo registrará automáticamente aquí con su comisión, forma de pago (si se detecta) y ganancia real.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }

@@ -64,6 +64,7 @@ class AppRepository private constructor(context: Context) {
             bonuses = records.sumOf { it.bonus },
             cashReceived = records.sumOf { it.cashReceived },
             cardReceived = records.sumOf { it.cardReceived },
+            unknownReceived = records.filter { it.paymentMethod.isBlank() }.sumOf { it.grossReceived },
             netEarnings = records.sumOf { it.net },
             distanceKm = records.sumOf { it.distanceKm },
             minutes = records.sumOf { it.minutes },
@@ -82,6 +83,7 @@ class AppRepository private constructor(context: Context) {
         val bonuses: Double,
         val cashReceived: Double,
         val cardReceived: Double,
+        val unknownReceived: Double,
         val netEarnings: Double,
         val distanceKm: Double,
         val minutes: Double,
@@ -140,6 +142,101 @@ class AppRepository private constructor(context: Context) {
     fun addAcceptedTrip(record: OfferRecord) {
         val accepted = record.copy(accepted = true, acceptedAt = System.currentTimeMillis())
         addOfferRecord(accepted)
+    }
+
+    /**
+     * Marca automáticamente un viaje como aceptado/completado a partir de señales de accesibilidad.
+     * Busca una oferta reciente compatible (misma tarifa aprox. dentro de 2 h) para no duplicar.
+     */
+    fun autoAcceptFromSignal(analysis: Analysis, source: String, rawText: String, paymentMethod: String) {
+        val now = System.currentTimeMillis()
+        val windowMs = 2L * 60L * 60L * 1000L
+        val existing = prefs.offerHistory.firstOrNull { record ->
+            !record.accepted &&
+                now - record.timestamp <= windowMs &&
+                faresMatch(record.fare, analysis.fare)
+        }
+        if (existing != null) {
+            prefs.offerHistory = prefs.offerHistory.map { record ->
+                if (record.id != existing.id) record else record.copy(
+                    accepted = true,
+                    acceptedAt = now,
+                    source = if (source.isNotBlank()) source else record.source,
+                    rawText = rawText.take(500),
+                    paymentMethod = paymentMethod.ifBlank { record.paymentMethod },
+                    platform = analysis.platformName.ifBlank { record.platform },
+                    commission = if (analysis.platformCommission > 0.0) analysis.platformCommission else record.commission,
+                    discount = if (analysis.platformDiscount > 0.0) analysis.platformDiscount else record.discount,
+                    payout = if (analysis.payout > 0.0) analysis.payout else record.payout,
+                    net = if (analysis.payout > 0.0) analysis.payout + record.tip + record.bonus - analysis.fuelCost else record.net,
+                    fuelCost = if (analysis.fuelCost > 0.0) analysis.fuelCost else record.fuelCost,
+                    fare = if (analysis.fare > 0.0) analysis.fare else record.fare,
+                    distanceKm = if (analysis.distanceKm > 0.0) analysis.distanceKm else record.distanceKm,
+                    minutes = if (analysis.minutes > 0.0) analysis.minutes else record.minutes,
+                    netPerKm = if (analysis.netPerKm != 0.0) analysis.netPerKm else record.netPerKm,
+                    netPerHour = if (analysis.netPerHour != 0.0) analysis.netPerHour else record.netPerHour,
+                    verdict = analysis.verdict,
+                )
+            }
+            updates.tryEmit(Unit)
+            return
+        }
+
+        // Evitar duplicado si ya existe un viaje aceptado igual reciente
+        val alreadyAccepted = prefs.offerHistory.any { record ->
+            record.accepted && now - (record.acceptedAt.takeIf { it > 0 } ?: record.timestamp) <= windowMs &&
+                faresMatch(record.fare, analysis.fare) && record.paymentMethod == paymentMethod.ifBlank { record.paymentMethod }
+        }
+        if (alreadyAccepted) return
+
+        val record = OfferRecord(
+            id = now,
+            timestamp = now,
+            source = source,
+            rawText = rawText.take(500),
+            distanceKm = analysis.distanceKm,
+            minutes = analysis.minutes,
+            fare = analysis.fare,
+            fuelCost = analysis.fuelCost,
+            net = analysis.net,
+            netPerKm = analysis.netPerKm,
+            netPerHour = analysis.netPerHour,
+            verdict = analysis.verdict,
+            accepted = true,
+            platform = analysis.platformName,
+            commission = analysis.platformCommission,
+            discount = analysis.platformDiscount,
+            payout = analysis.payout,
+            paymentMethod = paymentMethod,
+            acceptedAt = now,
+        )
+        addOfferRecord(record)
+    }
+
+    /**
+     * Cuando llega una señal de "aceptado/en curso" sin tarifa legible, marca la oferta pendiente
+     * más reciente (últimos 30 min) como aceptada automáticamente.
+     */
+    fun autoAcceptLatestPending(paymentMethod: String, source: String, rawText: String) {
+        val now = System.currentTimeMillis()
+        val windowMs = 30L * 60L * 1000L
+        val pending = prefs.offerHistory.firstOrNull { !it.accepted && now - it.timestamp <= windowMs } ?: return
+        prefs.offerHistory = prefs.offerHistory.map { record ->
+            if (record.id != pending.id) record else record.copy(
+                accepted = true,
+                acceptedAt = now,
+                paymentMethod = paymentMethod.ifBlank { record.paymentMethod },
+                source = if (source.isNotBlank()) source else record.source,
+                rawText = rawText.take(500),
+            )
+        }
+        updates.tryEmit(Unit)
+    }
+
+    private fun faresMatch(a: Double, b: Double): Boolean {
+        if (a <= 0.0 || b <= 0.0) return false
+        val diff = kotlin.math.abs(a - b)
+        return diff <= 1.0 || diff / maxOf(a, b) <= 0.05
     }
 
     fun acceptTrip(id: Long, paymentMethod: String, tip: Double = 0.0, bonus: Double = 0.0) {

@@ -71,8 +71,8 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
                 )
                 Text("Viajes aceptados: ${repository.acceptedCount} de ${records.size}")
                 Text(
-                    "La app no puede detectar qué ofertas aceptaste. Marcá cada viaje como aceptado " +
-                        "para que sume a tus ganancias.",
+                    "Los viajes aceptados/finalizados se registran automáticamente cuando la accesibilidad los detecta. " +
+                        "Puedes corregir uno manualmente si hace falta.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -133,7 +133,7 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
                                 onClick = { repository.setOfferAccepted(record.id, !record.accepted) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(if (record.accepted) "Aceptada ✓" else "Marcar como aceptada")
+                                Text(if (record.accepted) "Aceptada automáticamente ✓ (tocar para corregir)" else "No aceptada (tocar para marcar)")
                             }
                         }
                     }

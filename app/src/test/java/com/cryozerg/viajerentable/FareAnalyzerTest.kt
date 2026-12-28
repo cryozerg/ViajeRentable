@@ -226,6 +226,21 @@ class FareAnalyzerTest {
     }
 
     @Test
+    fun detectsAcceptedTripAndPaymentMethod() {
+        val acceptedCash = TripParser.parse("Viaje en curso | Recoge al pasajero | 10 km 20 min | ${'$'}10000 | pago en efectivo", AppSettings())
+        assertEquals(com.cryozerg.viajerentable.domain.TripStatus.ACCEPTED, acceptedCash.status)
+        assertEquals("EFECTIVO", acceptedCash.paymentMethod)
+
+        val completedCard = TripParser.parse("Viaje finalizado | Ganaste ${'$'}8500 | Tarjeta", AppSettings())
+        assertEquals(com.cryozerg.viajerentable.domain.TripStatus.COMPLETED, completedCard.status)
+        assertEquals("TARJETA", completedCard.paymentMethod)
+
+        val offer = TripParser.parse("Oferta de viaje | 8 km 15 min | ${'$'}12000", AppSettings())
+        assertEquals(com.cryozerg.viajerentable.domain.TripStatus.OFFER, offer.status)
+        assertEquals("", offer.paymentMethod)
+    }
+
+    @Test
     fun acceptedTripBreakdownTracksCashAndCard() {
         val cash = com.cryozerg.viajerentable.data.OfferRecord(
             fare = 10_000.0,

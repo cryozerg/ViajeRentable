@@ -8,9 +8,13 @@ data class ParsedTrip(
     val fare: Double?,
     val reportedPerKm: Double?,
     val raw: String,
+    val status: TripStatus = TripStatus.OFFER,
+    val paymentMethod: String = "",
 ) {
     val isComplete: Boolean get() = distanceKm != null && fare != null
 }
+
+enum class TripStatus { OFFER, ACCEPTED, COMPLETED, CANCELED }
 
 object TripParser {
     private val legPattern = Regex(
@@ -18,6 +22,36 @@ object TripParser {
         RegexOption.IGNORE_CASE,
     )
     private val estimatedPerKmPattern = Regex("""\$\s*([\d.,]+)\s*/\s*km""", RegexOption.IGNORE_CASE)
+
+    private val acceptedPatterns = listOf(
+        "viaje aceptado", "solicitud aceptada", "has aceptado", "aceptaste",
+        "en camino al pasajero", "dirigete al punto", "dirígete al punto", "recoge al pasajero",
+        "pasajero a bordo", "iniciar viaje", "viaje en curso",
+        "llegaste al punto de recogida", "llegaste al punto", "pickup", "picking up", "trip started", "start trip",
+        "ride accepted", "on the way to pickup", "navigate to pickup", "arrived at pickup",
+        "corrida aceita", "a caminho do passageiro", "embarque", "viagem em andamento",
+    )
+    private val completedPatterns = listOf(
+        "viaje finalizado", "viaje completado", "finalizar viaje", "completar viaje",
+        "tarifa final", "recibiste", "ganaste", "ganancia de este viaje",
+        "trip completed", "completed trip", "ride completed", "you earned",
+        "viagem finalizada", "viagem concluida", "viagem concluída", "você recebeu",
+        "dejar pasajero", "drop off", "dropoff", "trip ended",
+        "recibo del viaje", "detalles del viaje",
+    )
+    private val canceledPatterns = listOf(
+        "cancelado", "cancelada", "canceled", "cancelled", "cancelamento",
+        "pasajero canceló", "usuario canceló", "viaje cancelado",
+    )
+    private val cashPatterns = listOf(
+        "efectivo", "cash", "dinero en efectivo", "pago en efectivo", "en efectivo",
+        "dinheiro", "espèces",
+    )
+    private val cardPatterns = listOf(
+        "tarjeta", "card", "crédito", "credito", "débito", "debito",
+        "visa", "mastercard", "amex", "pago con tarjeta", "digital",
+        "cartão", "cartao",
+    )
     private val builtInDistance = listOf(
         AppSettings.DEFAULT_DISTANCE_REGEX,
         """(?:distancia|recorrido)\s*(?:total)?\s*:?\s*(\d+(?:[.,]\d+)?)""",
@@ -71,12 +105,16 @@ object TripParser {
             }
         }
 
+        val status = detectStatus(text)
+        val paymentMethod = detectPaymentMethod(text)
         return ParsedTrip(
             distanceKm = distanceKm?.takeIf { it > 0.0 },
             minutes = minutes?.takeIf { it > 0.0 },
             fare = fare,
             reportedPerKm = reportedPerKm?.takeIf { it > 0.0 },
             raw = text,
+            status = status,
+            paymentMethod = paymentMethod,
         )
     }
 
@@ -107,5 +145,25 @@ object TripParser {
             else -> clean.replace(',', '.')
         }
         return normalized.toDoubleOrNull()
+    }
+
+    internal fun detectStatus(text: String): TripStatus {
+        val lower = text.lowercase()
+        if (canceledPatterns.any { lower.contains(it) }) return TripStatus.CANCELED
+        if (completedPatterns.any { lower.contains(it) }) return TripStatus.COMPLETED
+        if (acceptedPatterns.any { lower.contains(it) }) return TripStatus.ACCEPTED
+        return TripStatus.OFFER
+    }
+
+    internal fun detectPaymentMethod(text: String): String {
+        val lower = text.lowercase()
+        val cash = cashPatterns.any { lower.contains(it) }
+        val card = cardPatterns.any { lower.contains(it) }
+        return when {
+            cash && !card -> "EFECTIVO"
+            card && !cash -> "TARJETA"
+            cash && card -> "" // ambiguo
+            else -> ""
+        }
     }
 }
