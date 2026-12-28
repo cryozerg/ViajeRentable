@@ -30,8 +30,12 @@ android {
         applicationId = "com.cryozerg.viajerentable"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.2.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         buildConfigField("String", "PRIVACY_POLICY_URL", quoted(firebaseValue("PRIVACY_POLICY_URL")))
         buildConfigField("String", "TERMS_URL", quoted(firebaseValue("TERMS_URL")))
@@ -59,7 +63,8 @@ android {
             buildConfigField("String", "ADMOB_BANNER_AD_UNIT_ID", quoted(testBannerAdUnitId))
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
             manifestPlaceholders["admobAppId"] = admobAppId
             buildConfigField("Boolean", "ADS_ENABLED", adsEnabled.toString())
@@ -69,7 +74,8 @@ android {
     }
 
     lint {
-        disable += "GradleDependency"
+        // Objetivo: dispositivos Android ARM (no ChromeOS/x86)
+        disable += listOf("GradleDependency", "ChromeOsAbiSupport")
     }
 
     compileOptions {

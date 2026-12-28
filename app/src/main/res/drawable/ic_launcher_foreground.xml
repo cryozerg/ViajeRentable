@@ -3,7 +3,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Tarjeta de viaje / ganancia -->
     <path
-        android:fillColor="#22C55E"
-        android:pathData="M54,18 L88,55 L68,55 L68,90 L40,90 L40,55 L20,55 Z" />
+        android:fillColor="#144432"
+        android:pathData="M31,24 h46 a9,9 0 0 1 9,9 v42 a9,9 0 0 1 -9,9 h-46 a9,9 0 0 1 -9,-9 v-42 a9,9 0 0 1 9,-9 Z" />
+    <path
+        android:strokeColor="#2E8B63"
+        android:strokeWidth="1.6"
+        android:pathData="M31,24.8 h46 a8.2,8.2 0 0 1 8.2,8.2 v42 a8.2,8.2 0 0 1 -8.2,8.2 h-46 a8.2,8.2 0 0 1 -8.2,-8.2 v-42 a8.2,8.2 0 0 1 8.2,-8.2 Z" />
+    <!-- Moneda / beneficio -->
+    <path
+        android:fillColor="#F5B841"
+        android:pathData="M38,33 m-5,0 a5,5 0 1 1 10,0 a5,5 0 1 1 -10,0" />
+    <!-- Curva de tendencia creciente -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#6EE7A8"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M32,66 L46,52 L57,59 L76,36" />
+    <!-- Punta de flecha -->
+    <path
+        android:fillColor="#B7F5CE"
+        android:pathData="M66,34 L81,31 L78,47 Z" />
 </vector>

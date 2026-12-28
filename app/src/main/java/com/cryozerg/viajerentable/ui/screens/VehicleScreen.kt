@@ -49,12 +49,12 @@ fun VehicleScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
     var year by remember(revision) { mutableStateOf(base.year) }
     var engine by remember(revision) { mutableStateOf(base.engineType) }
     var octane by remember(revision) { mutableStateOf(base.octane) }
-    var kmPerLiter by remember(revision) { mutableStateOf(formatNumber(base.kmPerLiter)) }
-    var kmPerKwh by remember(revision) { mutableStateOf(formatNumber(base.kmPerKwh)) }
-    var costPerKwh by remember(revision) { mutableStateOf(formatNumber(base.costPerKwh)) }
-    var fuelPricePerLiter by remember(revision) { mutableStateOf(formatNumber(base.fuelPricePerLiter)) }
-    var basePerKm by remember(revision) { mutableStateOf(formatNumber(baseSettings.baseProfitPerKm)) }
-    var basePerHour by remember(revision) { mutableStateOf(formatNumber(baseSettings.baseProfitPerHour)) }
+    var kmPerLiter by remember(revision) { mutableStateOf(formatVehicleNumber(base.kmPerLiter)) }
+    var kmPerKwh by remember(revision) { mutableStateOf(formatVehicleNumber(base.kmPerKwh)) }
+    var costPerKwh by remember(revision) { mutableStateOf(formatVehicleNumber(base.costPerKwh)) }
+    var fuelPricePerLiter by remember(revision) { mutableStateOf(formatVehicleNumber(base.fuelPricePerLiter)) }
+    var basePerKm by remember(revision) { mutableStateOf(formatVehicleNumber(baseSettings.baseProfitPerKm)) }
+    var basePerHour by remember(revision) { mutableStateOf(formatVehicleNumber(baseSettings.baseProfitPerHour)) }
     var overlayEnabled by remember(revision) { mutableStateOf(baseSettings.overlayEnabled) }
     var saved by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -170,5 +170,5 @@ private fun CatalogField(label: String, value: String, options: List<String>, on
     }
 }
 
-private fun formatNumber(value: Double): String =
+private fun formatVehicleNumber(value: Double): String =
     if (value == 0.0) "" else String.format(java.util.Locale.getDefault(), "%.2f", value)

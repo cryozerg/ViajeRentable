@@ -1,5 +1,6 @@
 package com.cryozerg.viajerentable.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -25,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -87,21 +90,19 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
                 records.forEach { record ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(formatDate(record.timestamp), style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    record.verdict.label,
-                                    color = record.verdict.color,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                VerdictChip(record.verdict)
                             }
                             Text(
-                                "Tarifa ${money(record.fare)} · ${format(record.distanceKm)} km · " +
-                                    "${format(record.minutes)} min",
+                                "Tarifa ${money(record.fare)} · ${formatNumber(record.distanceKm)} km · " +
+                                    "${formatNumber(record.minutes)} min",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
@@ -134,7 +135,7 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Borrar historial") },
-            text = { Text("Se eliminarán todas las ofertas guardadas de esta cuenta. Esta acción no se puede deshacer.") },
+            text = { Text("Se eliminarán todas las ofertas guardadas en este dispositivo. Esta acción no se puede deshacer.") },
             confirmButton = {
                 TextButton(onClick = {
                     repository.clearOfferHistory()
@@ -148,9 +149,7 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
     }
 }
 
-private fun money(value: Double): String = String.format(Locale.getDefault(), "\$ %.2f", value)
 
-private fun format(value: Double): String = String.format(Locale.getDefault(), "%.2f", value)
 
 private fun formatDate(timestamp: Long): String =
     SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))
