@@ -30,8 +30,8 @@ android {
         applicationId = "com.cryozerg.viajerentable"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.4.4"
+        versionCode = 9
+        versionName = "1.4.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

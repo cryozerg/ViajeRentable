@@ -71,7 +71,7 @@ class OverlayController private constructor(private val context: Context) {
         val accentText = verdictTextColor(analysis.verdict)
         val (card, grip, close) = buildCard(accent, accentText, analysis, currency, todayNet, todayTrips)
         val params = WindowManager.LayoutParams(
-            (308f * density).roundToInt(),
+            (336f * density).roundToInt(),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -120,7 +120,7 @@ class OverlayController private constructor(private val context: Context) {
             background = border
             elevation = 12f * density
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            setPadding(dp(12), dp(10), dp(10), dp(10))
+            setPadding(dp(12), dp(8), dp(10), dp(8))
         }
 
         // Top: veredicto + cerrar
@@ -164,20 +164,19 @@ class OverlayController private constructor(private val context: Context) {
         top.addView(close)
         card.addView(top)
 
-        // Principal (centrado): "Recibes"
+        // Principal (centrado): "Recibes $..." en una sola línea (más alargado, menos alto)
         card.addView(TextView(context).apply {
-            text = "Recibes"
-            textSize = 11f
-            setTextColor(Color.rgb(180, 235, 205))
+            val label = "Recibes "
+            val amount = money(analysis.payout, currency)
+            val full = label + amount
+            text = SpannableString(full).apply {
+                setSpan(ForegroundColorSpan(Color.rgb(180, 235, 205)), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(Color.WHITE), label.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), label.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            textSize = 26f
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(6), 0, dp(1))
-        })
-        card.addView(TextView(context).apply {
-            text = money(analysis.payout, currency)
-            textSize = 28f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(4), 0, dp(2))
         })
 
         // Comparación clara: Oferta - App = Recibes
