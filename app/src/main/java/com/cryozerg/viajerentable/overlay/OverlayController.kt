@@ -110,9 +110,9 @@ class OverlayController private constructor(private val context: Context) {
     ): Triple<LinearLayout, View, View> {
         val border = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 26f * density
-            setColor(Color.argb(238, 13, 23, 20))
-            setStroke((1.8f * density).roundToInt(), Color.argb(225, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            cornerRadius = 28f * density
+            setColor(Color.argb(242, 13, 23, 20))
+            setStroke((2f * density).roundToInt(), Color.argb(230, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
 
         val card = LinearLayout(context).apply {
@@ -120,84 +120,116 @@ class OverlayController private constructor(private val context: Context) {
             background = border
             elevation = 14f * density
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            setPadding(dp(16), dp(13), dp(14), dp(12))
+            setPadding(dp(16), dp(12), dp(14), dp(14))
         }
 
-        // Fila 1: agarre + veredicto + $/km REAL + cerrar
+        // Top: veredicto + cerrar
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
         val grip = TextView(context).apply {
             text = "⠿"
             textSize = 16f
             setTextColor(Color.rgb(110, 138, 124))
-            setPadding(dp(2), 0, dp(8), 0)
+            setPadding(0, 0, dp(8), 0)
         }
         top.addView(grip)
 
         val badge = TextView(context).apply {
             text = verdictIcon(analysis.verdict)
-            textSize = 14f
+            textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(accentText)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(accent)
-            }
-            val size = dp(28)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(accent) }
+            val size = dp(26)
             layoutParams = LinearLayout.LayoutParams(size, size).apply { rightMargin = dp(8) }
         }
         top.addView(badge)
 
-        val verdictLabel = TextView(context).apply {
+        top.addView(TextView(context).apply {
             text = analysis.verdict.label
             textSize = 14f
             setTextColor(accentText)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, dp(6), 0)
-        }
-        top.addView(verdictLabel)
+        })
         top.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-
-        val perKmText = TextView(context).apply {
-            text = buildPerKmLabel(analysis)
-            textSize = 24f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, dp(6), 0)
-        }
-        top.addView(perKmText)
 
         val close = TextView(context).apply {
             text = "✕"
-            textSize = 17f
+            textSize = 18f
             setTextColor(Color.rgb(159, 181, 169))
-            setPadding(dp(4), dp(2), dp(2), dp(2))
+            setPadding(dp(8), dp(2), dp(2), dp(2))
         }
         top.addView(close)
         card.addView(top)
 
-        // Fila 2: cuánto se queda la plataforma
-        val platformLine = TextView(context).apply {
-            text = buildPlatformLine(analysis, currency)
+        // Principal (centrado): "Recibes"
+        card.addView(TextView(context).apply {
+            text = "Recibes"
             textSize = 12f
-            setPadding(dp(22), dp(5), 0, dp(2))
-        }
-        card.addView(platformLine)
+            setTextColor(Color.rgb(180, 235, 205))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(8), 0, dp(2))
+        })
+        card.addView(TextView(context).apply {
+            text = money(analysis.payout, currency)
+            textSize = 34f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
 
-        // Fila 3: $/h real · min · km · recibes
-        val metrics = TextView(context).apply {
-            text = buildMetricsLine(analysis, currency)
-            textSize = 12f
-            setPadding(dp(22), dp(3), 0, dp(8))
-        }
-        card.addView(metrics)
+        // Comparación clara: Oferta - App = Recibes
+        val withheld = analysis.platformCommission + analysis.platformDiscount
+        val pct = if (analysis.grossFare > 0.0) (analysis.platformCommission / analysis.grossFare * 100.0) else 0.0
+        val compare = "Oferta ${money(analysis.grossFare, currency)}  −  App ${money(withheld, currency)} (${formatInt(pct)}%)  =  ${money(analysis.payout, currency)}"
+        card.addView(TextView(context).apply {
+            text = buildCompareLine(compare, currency, analysis)
+            textSize = 11.5f
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(6), 0, dp(10))
+        })
 
-        // Fila 4: barra vs meta sobre $/km REAL
+        // Neto real (tras combustible) destacado
+        val netRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f * density
+                setColor(Color.rgb(24, 46, 38))
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        netRow.addView(TextView(context).apply {
+            text = "Neto real (tras combustible)"
+            textSize = 11.5f
+            setTextColor(Color.rgb(180, 235, 205))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        netRow.addView(TextView(context).apply {
+            text = money(analysis.net, currency)
+            textSize = 20f
+            setTextColor(accentText)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        card.addView(netRow)
+
+        // Métricas centradas
+        val perKm = "${money(analysis.effectivePerKm, currency)}/km"
+        val perHour = "${money(analysis.effectivePerHour, currency)}/h"
+        card.addView(TextView(context).apply {
+            text = "$perKm real  ·  $perHour  ·  ${formatNumber(analysis.distanceKm)} km  ·  ${formatInt(analysis.minutes)} min"
+            textSize = 11.5f
+            setTextColor(Color.rgb(210, 220, 215))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(10), 0, dp(8))
+        })
+
+        // Barra meta
         if (analysis.targetPerKm > 0.0) {
-            val ratio = analysis.effectivePerKm / analysis.targetPerKm
+            val ratio = if (analysis.targetPerKm > 0.0) analysis.effectivePerKm / analysis.targetPerKm else 0.0
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -205,11 +237,11 @@ class OverlayController private constructor(private val context: Context) {
             row.addView(ProgressBarView(context).apply {
                 fraction = ratio.coerceIn(0.0, 1.0).toFloat()
                 barColor = accent
-                layoutParams = LinearLayout.LayoutParams(0, dp(6), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(7), 1f)
             })
             row.addView(TextView(context).apply {
                 text = String.format(Locale.getDefault(), "%.0f%% meta", ratio * 100.0)
-                textSize = 10.5f
+                textSize = 11f
                 setTextColor(accentText)
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(8), 0, 0, 0)
@@ -217,14 +249,14 @@ class OverlayController private constructor(private val context: Context) {
             card.addView(row)
         }
 
-        // Pie: ganancia real de hoy
+        // Pie: hoy
         if (todayTrips > 0 || todayNet != 0.0) {
-            val footer = TextView(context).apply {
+            card.addView(TextView(context).apply {
                 text = buildTodayLine(currency, todayNet, todayTrips)
                 textSize = 11f
-                setPadding(dp(22), dp(8), 0, 0)
-            }
-            card.addView(footer)
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
+            })
         }
 
         return Triple(card, grip, close)
@@ -286,54 +318,27 @@ class OverlayController private constructor(private val context: Context) {
         }
     }
 
-    private fun buildPerKmLabel(analysis: Analysis): SpannableString {
-        val perKm = formatInt(analysis.effectivePerKm)
-        val full = "$perKm /km"
-        return SpannableString(full).apply {
-            val start = perKm.length + 1
-            setSpan(ForegroundColorSpan(Color.rgb(159, 181, 169)), start, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-    }
-
-    private fun buildPlatformLine(analysis: Analysis, currency: String): SpannableString {
-        val platform = analysis.platformName.ifBlank { "Plataforma" }
-        val withheld = analysis.platformCommission + analysis.platformDiscount
-        val pct = if (analysis.grossFare > 0.0) {
-            String.format(Locale.getDefault(), "%.0f", analysis.platformCommission / analysis.grossFare * 100.0)
-        } else "0"
-        val full = if (withheld > 0.0) {
-            "$platform · app se queda ${money(withheld, currency)} ($pct%) · promos ${money(analysis.platformDiscount, currency)}"
-        } else {
-            "$platform · sin comisión cargada (${money(0.0, currency)})"
-        }
+    private fun buildCompareLine(full: String, currency: String, analysis: Analysis): SpannableString {
         val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         return SpannableString(full).apply {
-            val start = full.indexOf("app se queda")
-            if (start >= 0) {
-                setSpan(ForegroundColorSpan(Color.rgb(255, 145, 140)), start, start + "app se queda".length, flags)
-                setSpan(StyleSpan(Typeface.BOLD), start, start + "app se queda".length, flags)
+            val gross = money(analysis.grossFare, currency)
+            val withheld = money(analysis.platformCommission + analysis.platformDiscount, currency)
+            val payout = money(analysis.payout, currency)
+            indexOf(gross).takeIf { it >= 0 }?.let { i ->
+                setSpan(ForegroundColorSpan(Color.rgb(220, 230, 225)), i, i + gross.length, flags)
             }
-        }
-    }
-
-    private fun buildMetricsLine(analysis: Analysis, currency: String): SpannableString {
-        val perHour = formatInt(analysis.effectivePerHour)
-        val minutes = formatInt(analysis.minutes)
-        val distance = String.format(Locale.getDefault(), "%.1f", analysis.distanceKm)
-        val payout = formatInt(analysis.payout)
-        val full = "\$/h real $perHour  ·  ${minutes} min  ·  ${distance} km  ·  recibes $currency$payout"
-
-        val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-        return SpannableString(full).apply {
-            val hourStart = "\$/h real ".length
-            setSpan(ForegroundColorSpan(Color.rgb(143, 184, 255)), hourStart, hourStart + perHour.length, flags)
-            val minStart = full.indexOf("${minutes} min")
-            setSpan(ForegroundColorSpan(Color.rgb(200, 215, 205)), minStart, minStart + "${minutes} min".length, flags)
-            val distStart = full.indexOf("${distance} km")
-            setSpan(ForegroundColorSpan(Color.rgb(255, 224, 150)), distStart, distStart + "${distance} km".length, flags)
-            val payoutStart = full.indexOf("recibes ")
-            setSpan(ForegroundColorSpan(Color.rgb(110, 231, 168)), payoutStart, full.length, flags)
-            setSpan(StyleSpan(Typeface.BOLD), payoutStart, full.length, flags)
+            val appIdx = indexOf("App $withheld")
+            if (appIdx >= 0) {
+                val end = appIdx + "App $withheld".length
+                setSpan(ForegroundColorSpan(Color.rgb(255, 145, 140)), appIdx, end, flags)
+                setSpan(StyleSpan(Typeface.BOLD), appIdx, end, flags)
+            }
+            val eqIdx = indexOf("=  $payout")
+            if (eqIdx >= 0) {
+                val start = eqIdx + 3
+                setSpan(ForegroundColorSpan(Color.rgb(110, 231, 168)), start, start + payout.length, flags)
+                setSpan(StyleSpan(Typeface.BOLD), start, start + payout.length, flags)
+            }
         }
     }
 
@@ -368,6 +373,7 @@ class OverlayController private constructor(private val context: Context) {
     }
 
     private fun formatInt(value: Double): String = String.format(Locale.getDefault(), "%.0f", value)
+    private fun formatNumber(value: Double): String = String.format(Locale.getDefault(), "%.1f", value)
     private fun money(value: Double, currency: String): String = String.format(Locale.getDefault(), "%s %.0f", currency, value)
     private fun dp(value: Int): Int = (value * density).roundToInt()
 
