@@ -41,6 +41,7 @@ class OverlayController private constructor(private val context: Context) {
     private var currentY = 120
     private val handler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable { hide() }
+    private var lastShownSignature: String = ""
 
     fun canDraw(): Boolean = Settings.canDrawOverlays(context)
 
@@ -57,6 +58,13 @@ class OverlayController private constructor(private val context: Context) {
             return
         }
         if (!canDraw()) return
+        val signature = "${analysis.fare}|${analysis.distanceKm}|${analysis.minutes}|${analysis.verdict}|${analysis.net}|$todayNet|$todayTrips"
+        if (bubble != null && signature == lastShownSignature) {
+            handler.removeCallbacks(autoHideRunnable)
+            handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
+            return
+        }
+        lastShownSignature = signature
         hide()
 
         val accent = verdictAccent(analysis.verdict)
@@ -386,6 +394,7 @@ class OverlayController private constructor(private val context: Context) {
         handler.removeCallbacks(autoHideRunnable)
         bubble?.let { runCatching { windowManager.removeView(it) } }
         bubble = null
+        lastShownSignature = ""
     }
 
     companion object {

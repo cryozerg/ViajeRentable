@@ -17,9 +17,14 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.packageName?.toString() == packageName) return
+        val pkg = event.packageName?.toString().orEmpty()
+        if (pkg == packageName) return
+        if (!isRideHailingPackage(pkg)) return
         val builder = StringBuilder(512)
-        val rideWindows = windows.orEmpty().filter { it.root?.packageName?.toString() != packageName }
+        val rideWindows = windows.orEmpty().filter {
+            val wp = it.root?.packageName?.toString()
+            wp != null && wp != packageName && isRideHailingPackage(wp)
+        }
         if (rideWindows.isNotEmpty()) {
             rideWindows.forEach { window ->
                 val root = window.root ?: return@forEach
@@ -27,6 +32,8 @@ class RideAccessibilityService : AccessibilityService() {
             }
         } else {
             val root = rootInActiveWindow ?: event.source ?: return
+            val rootPkg = root.packageName?.toString().orEmpty()
+            if (rootPkg.isNotBlank() && !isRideHailingPackage(rootPkg)) return
             collectText(root, builder)
         }
         if (builder.isBlank()) return
@@ -36,8 +43,23 @@ class RideAccessibilityService : AccessibilityService() {
         if (hash == lastTextHash && now - lastTextAt < 700L) return
         lastTextHash = hash
         lastTextAt = now
-        OfferProcessor.process(this, text.take(4000), "accesibilidad")
+        OfferProcessor.process(this, text.take(4000), "accesibilidad:$pkg")
     }
+
+    private fun isRideHailingPackage(packageName: String): Boolean =
+        packageName.startsWith("com.ubercab") ||
+            packageName.startsWith("com.didi") ||
+            packageName.startsWith("com.cabify") ||
+            packageName.startsWith("com.indriver") ||
+            packageName.startsWith("in.driver") ||
+            packageName.startsWith("com.didiglobal") ||
+            packageName.startsWith("sinet.startup.inDriver") ||
+            packageName.startsWith("com.ninetynine") ||
+            packageName.startsWith("com.taxis99") ||
+            packageName.startsWith("br.com.99") ||
+            packageName.startsWith("com.bolt") ||
+            packageName.startsWith("ee.mtakso") ||
+            packageName.startsWith("taxi.android.client")
 
     private fun collectText(node: AccessibilityNodeInfo?, builder: StringBuilder) {
         if (node == null || builder.length >= 4000) return
