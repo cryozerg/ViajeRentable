@@ -283,6 +283,14 @@ class AppRepository private constructor(context: Context) {
         updates.tryEmit(Unit)
     }
 
+    /** Vista previa rápida (ej. solo tarifa) sin crear registro en historial. */
+    fun setLatestOfferPreview(analysis: Analysis, source: String, rawText: String) {
+        latestOfferValue = analysis
+        lastOfferSource = source
+        lastOfferText = rawText
+        updates.tryEmit(Unit)
+    }
+
     var vehicle: com.cryozerg.viajerentable.data.Vehicle
         get() = prefs.vehicle
         set(value) { prefs.vehicle = value }

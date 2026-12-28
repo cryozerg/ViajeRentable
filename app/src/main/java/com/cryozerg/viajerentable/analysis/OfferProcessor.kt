@@ -10,13 +10,18 @@ import com.cryozerg.viajerentable.overlay.OverlayController
 import com.cryozerg.viajerentable.repository.AppRepository
 
 object OfferProcessor {
-    private var lastSignature = ""
-    private var lastShownAt = 0L
+    @Volatile private var lastSignature = ""
+    @Volatile private var lastShownAt = 0L
+    @Volatile private var lastRawHash = 0
 
     fun process(context: Context, text: String, source: String) {
         if (text.isBlank()) return
+        val rawHash = text.hashCode()
+        val now = SystemClock.elapsedRealtime()
+        // Guard rápido: mismo texto en menos de 800 ms, saltar todo.
+        if (rawHash == lastRawHash && now - lastShownAt < 800L) return
+
         val repository = AppRepository.get(context)
-        repository.recordNotification(source, text.take(500))
         val settings = repository.settings
         val parsed = TripParser.parse(text, settings)
         val distance = parsed.distanceKm ?: 0.0
@@ -24,21 +29,21 @@ object OfferProcessor {
         val fare = parsed.fare ?: 0.0
         val isCompletionSignal = parsed.status == com.cryozerg.viajerentable.domain.TripStatus.ACCEPTED ||
             parsed.status == com.cryozerg.viajerentable.domain.TripStatus.COMPLETED
-        // Para ofertas necesitamos distancia+tarifa. Para señales de viaje aceptado/completado,
-        // basta la tarifa (o un match por oferta pendiente reciente).
+        // Para ofertas mostramos rápido apenas haya tarifa (aunque falte distancia).
+        // Para señales de viaje aceptado/completado, basta la tarifa (o match pendiente).
         if (fare <= 0.0) {
             if (isCompletionSignal) {
                 repository.autoAcceptLatestPending(parsed.paymentMethod, source, text.take(500))
             }
             return
         }
-        if (!isCompletionSignal && distance <= 0.0) return
 
-        val signature = "${text.trim().hashCode()}|$distance|$minutes|$fare"
-        val now = SystemClock.elapsedRealtime()
-        if (signature == lastSignature && now - lastShownAt < 2_000L) return
+        val signature = "$distance|$minutes|$fare|${parsed.status}|${parsed.paymentMethod}"
+        if (signature == lastSignature && now - lastShownAt < 1_200L) return
         lastSignature = signature
+        lastRawHash = rawHash
         lastShownAt = now
+        repository.recordNotification(source, text.take(500))
 
         val platformSettings = repository.platformSettings
         val analysis = FareAnalyzer.analyze(
@@ -54,23 +59,22 @@ object OfferProcessor {
 
         when (parsed.status) {
             com.cryozerg.viajerentable.domain.TripStatus.CANCELED -> {
-                // No registrar como ingreso; solo mostrar oferta si ya había.
                 return
             }
             com.cryozerg.viajerentable.domain.TripStatus.ACCEPTED,
             com.cryozerg.viajerentable.domain.TripStatus.COMPLETED -> {
                 repository.latestOfferRecordId = 0L
                 repository.recordOffer(analysis, source, text.take(500))
-                // recordOffer guardó como no aceptado; lo convertimos automáticamente.
-                val latestId = repository.latestOfferRecordId
-                if (latestId != 0L) {
-                    repository.autoAcceptFromSignal(analysis, source, text.take(500), parsed.paymentMethod)
-                } else {
-                    repository.autoAcceptFromSignal(analysis, source, text.take(500), parsed.paymentMethod)
-                }
+                repository.autoAcceptFromSignal(analysis, source, text.take(500), parsed.paymentMethod)
             }
             com.cryozerg.viajerentable.domain.TripStatus.OFFER -> {
-                repository.recordOffer(analysis, source, text.take(500))
+                // Guardar en historial solo cuando la oferta tiene datos suficientes.
+                if (distance > 0.0) {
+                    repository.recordOffer(analysis, source, text.take(500))
+                } else {
+                    // Mostrar rápido (tarifa detectada) sin ensuciar historial.
+                    repository.setLatestOfferPreview(analysis, source, text.take(500))
+                }
             }
         }
 

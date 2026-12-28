@@ -7,6 +7,8 @@ import com.cryozerg.viajerentable.analysis.OfferProcessor
 import com.cryozerg.viajerentable.repository.AppRepository
 
 class RideAccessibilityService : AccessibilityService() {
+    @Volatile private var lastTextHash = 0
+    @Volatile private var lastTextAt = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -16,7 +18,7 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.packageName?.toString() == packageName) return
-        val builder = StringBuilder()
+        val builder = StringBuilder(512)
         val rideWindows = windows.orEmpty().filter { it.root?.packageName?.toString() != packageName }
         if (rideWindows.isNotEmpty()) {
             rideWindows.forEach { window ->
@@ -27,9 +29,14 @@ class RideAccessibilityService : AccessibilityService() {
             val root = rootInActiveWindow ?: event.source ?: return
             collectText(root, builder)
         }
-        if (builder.isNotBlank()) {
-            OfferProcessor.process(this, builder.toString().take(4000), "accesibilidad")
-        }
+        if (builder.isBlank()) return
+        val text = builder.toString()
+        val hash = text.hashCode()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (hash == lastTextHash && now - lastTextAt < 700L) return
+        lastTextHash = hash
+        lastTextAt = now
+        OfferProcessor.process(this, text.take(4000), "accesibilidad")
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, builder: StringBuilder) {

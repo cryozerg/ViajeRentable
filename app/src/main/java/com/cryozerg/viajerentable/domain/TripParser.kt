@@ -67,9 +67,6 @@ object TripParser {
     )
 
     fun parse(text: String, settings: AppSettings): ParsedTrip {
-        val fare = findNumber(listOf(settings.fareRegex), text, fare = true, chooseMax = true)
-            ?: findNumber(builtInFare, text, fare = true, chooseMax = true)
-
         val legs = legPattern.findAll(text).mapNotNull { match ->
             val minutes = match.groupValues.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null
             val distance = normalizeNumber(match.groupValues[2], fare = false) ?: return@mapNotNull null
@@ -93,6 +90,16 @@ object TripParser {
         val reportedPerKm = estimatedPerKmPattern.findAll(text).mapNotNull { match ->
             normalizeNumber(match.groupValues[1], fare = true)
         }.maxOrNull()
+
+        val fareCandidates = collectNumbers(listOf(settings.fareRegex), text, fare = true) +
+            collectNumbers(builtInFare, text, fare = true)
+        val fare = pickBestFare(
+            candidates = fareCandidates.distinct(),
+            distanceKm = distanceKm,
+            minutes = minutes,
+            reportedPerKm = reportedPerKm,
+        )
+
         val impliedByFare = if (fare != null && reportedPerKm != null && reportedPerKm > 0.0) {
             fare / reportedPerKm
         } else {
@@ -119,6 +126,11 @@ object TripParser {
     }
 
     private fun findNumber(patterns: List<String>, text: String, fare: Boolean, chooseMax: Boolean): Double? {
+        val values = collectNumbers(patterns, text, fare)
+        return if (chooseMax) values.maxOrNull() else values.firstOrNull()
+    }
+
+    private fun collectNumbers(patterns: List<String>, text: String, fare: Boolean): List<Double> {
         val values = mutableListOf<Double>()
         for (pattern in patterns) {
             runCatching {
@@ -130,7 +142,36 @@ object TripParser {
                 }
             }
         }
-        return if (chooseMax) values.maxOrNull() else values.firstOrNull()
+        return values
+    }
+
+    /**
+     * Elige la tarifa más plausible. Evita tomar totales acumulados del día (max ciego).
+     * Prioriza consistencia con $/km reportado * distancia, luego el valor más razonable.
+     */
+    private fun pickBestFare(
+        candidates: List<Double>,
+        distanceKm: Double?,
+        minutes: Double?,
+        reportedPerKm: Double?,
+    ): Double? {
+        if (candidates.isEmpty()) return null
+        val plausible = candidates.filter { it in 50.0..500_000.0 } // rango amplio multi-moneda
+        val pool = (plausible.ifEmpty { candidates }).distinct()
+
+        val expected = if (distanceKm != null && distanceKm > 0.0 && reportedPerKm != null && reportedPerKm > 0.0) {
+            distanceKm * reportedPerKm
+        } else null
+
+        if (expected != null && expected > 0.0) {
+            // La tarifa real suele ser cercana a $/km * km (puede incluir promos/ajustes).
+            return pool.minByOrNull { kotlin.math.abs(it - expected) / expected }
+        }
+
+        // Sin referencia $/km: preferir el menor valor plausible (oferta individual, no acumulado).
+        // Pero descartar valores muy pequeños que suelen ser minutos/km sueltos.
+        val minPlausible = pool.filter { it >= 500.0 }.minOrNull()
+        return minPlausible ?: pool.minOrNull()
     }
 
     private fun normalizeNumber(raw: String, fare: Boolean): Double? {

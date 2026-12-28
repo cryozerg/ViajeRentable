@@ -52,6 +52,10 @@ class OverlayController private constructor(private val context: Context) {
         todayNet: Double = 0.0,
         todayTrips: Int = 0,
     ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post { show(analysis, onOpen, onClose, currency, todayNet, todayTrips) }
+            return
+        }
         if (!canDraw()) return
         hide()
 
@@ -72,14 +76,10 @@ class OverlayController private constructor(private val context: Context) {
             y = currentY
         }
 
-        attachDrag(grip, params, card)
+        attachDrag(card, params, card, close, onOpen)
         close.setOnClickListener {
             hide()
             onClose()
-        }
-        card.setOnClickListener {
-            hide()
-            onOpen()
         }
 
         bubble = card
@@ -222,7 +222,13 @@ class OverlayController private constructor(private val context: Context) {
         return Triple(card, grip, close)
     }
 
-    private fun attachDrag(handle: View, params: WindowManager.LayoutParams, card: View) {
+    private fun attachDrag(
+        handle: View,
+        params: WindowManager.LayoutParams,
+        card: View,
+        close: View,
+        onOpen: () -> Unit,
+    ) {
         var startX = 0f
         var startY = 0f
         var startParamX = 0
@@ -231,6 +237,15 @@ class OverlayController private constructor(private val context: Context) {
         handle.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    // Dejar que el botón cerrar reciba su click.
+                    val loc = IntArray(2)
+                    close.getLocationOnScreen(loc)
+                    val x = event.rawX.toInt()
+                    val y = event.rawY.toInt()
+                    val onClose = x >= loc[0] - dp(8) && x <= loc[0] + close.width + dp(8) &&
+                        y >= loc[1] - dp(8) && y <= loc[1] + close.height + dp(8)
+                    if (onClose) return@setOnTouchListener false
+
                     startX = event.rawX
                     startY = event.rawY
                     startParamX = params.x
@@ -241,16 +256,21 @@ class OverlayController private constructor(private val context: Context) {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - startX).toInt()
                     val dy = (event.rawY - startY).toInt()
-                    if (abs(dx) > 4 || abs(dy) > 4) moved = true
-                    params.x = startParamX + dx
-                    params.y = startParamY + dy
-                    runCatching { windowManager.updateViewLayout(card, params) }
+                    if (abs(dx) > 6 || abs(dy) > 6) moved = true
+                    if (moved) {
+                        params.x = startParamX + dx
+                        params.y = startParamY + dy
+                        runCatching { windowManager.updateViewLayout(card, params) }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     currentX = params.x
                     currentY = params.y
-                    if (!moved) handle.performClick()
+                    if (!moved) {
+                        hide()
+                        onOpen()
+                    }
                     true
                 }
                 else -> false
