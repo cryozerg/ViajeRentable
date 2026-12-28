@@ -40,10 +40,14 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean) {
     var records by remember { mutableStateOf(repository.offerHistory) }
+    var currency by remember { mutableStateOf(repository.platformSettings.currency) }
     var confirmClear by remember { mutableStateOf(false) }
 
     LaunchedEffect(revision) {
-        suspend fun refresh() { records = repository.offerHistory }
+        suspend fun refresh() {
+            records = repository.offerHistory
+            currency = repository.platformSettings.currency
+        }
         refresh()
         repository.updates.collect { refresh() }
     }
@@ -61,7 +65,7 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
 
             SectionCard("Resumen") {
                 Text(
-                    "Ganancias registradas: " + money(repository.totalEarnings),
+                    "Ganancias registradas: " + money(repository.totalEarnings, currency),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -101,13 +105,22 @@ fun HistoryScreen(repository: AppRepository, revision: Int, showBanner: Boolean)
                                 VerdictChip(record.verdict)
                             }
                             Text(
-                                "Tarifa ${money(record.fare)} · ${formatNumber(record.distanceKm)} km · " +
+                                "Tarifa bruta ${money(record.fare, currency)} · ${formatNumber(record.distanceKm)} km · " +
                                     "${formatNumber(record.minutes)} min",
                                 style = MaterialTheme.typography.bodyMedium,
                             )
+                            if (record.platform.isNotBlank() || record.platformWithheld > 0.0) {
+                                Text(
+                                    "${record.platform.ifBlank { "Plataforma" }} · app se quedó ${money(record.platformWithheld, currency)}" +
+                                        " · recibes ${money(record.payout, currency)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = androidx.compose.ui.graphics.Color(0xFFFF918C),
+                                )
+                            }
                             Text(
-                                "Neto ${money(record.net)} · costo energía ${money(record.fuelCost)} · " +
-                                    "fuente ${record.source.ifBlank { "-" }}",
+                                "Neto ${money(record.net, currency)} · combustible ${money(record.fuelCost, currency)} · " +
+                                    "fuente ${record.source.ifBlank { "-" }}" +
+                                    if (record.paymentMethod.isNotBlank()) " · ${record.paymentMethod}" else "",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             if (record.rawText.isNotBlank()) {

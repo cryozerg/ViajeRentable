@@ -16,7 +16,26 @@ data class OfferRecord(
     val netPerHour: Double = 0.0,
     val verdict: Verdict = Verdict.UNKNOWN,
     val accepted: Boolean = false,
+    val platform: String = "",
+    val commission: Double = 0.0,
+    val discount: Double = 0.0,
+    val payout: Double = 0.0,
+    val paymentMethod: String = "",
+    val tip: Double = 0.0,
+    val bonus: Double = 0.0,
+    val acceptedAt: Long = 0L,
 ) {
+    val platformWithheld: Double get() = commission + discount
+    val grossReceived: Double get() = payout + tip + bonus
+    val cashReceived: Double get() = if (paymentMethod == PaymentMethod.CASH) grossReceived else 0.0
+    val cardReceived: Double get() = if (paymentMethod == PaymentMethod.CARD) grossReceived else 0.0
+
+    object PaymentMethod {
+        const val CASH = "EFECTIVO"
+        const val CARD = "TARJETA"
+        const val UNKNOWN = ""
+    }
+
     fun toMap(): Map<String, Any> = mapOf(
         "id" to id,
         "timestamp" to timestamp,
@@ -31,6 +50,14 @@ data class OfferRecord(
         "netPerHour" to netPerHour,
         "verdict" to verdict.name,
         "accepted" to accepted,
+        "platform" to platform,
+        "commission" to commission,
+        "discount" to discount,
+        "payout" to payout,
+        "paymentMethod" to paymentMethod,
+        "tip" to tip,
+        "bonus" to bonus,
+        "acceptedAt" to acceptedAt,
     )
 
     companion object {
@@ -49,6 +76,15 @@ data class OfferRecord(
             verdict = runCatching { Verdict.valueOf(map["verdict"] as? String ?: "") }
                 .getOrDefault(Verdict.UNKNOWN),
             accepted = map["accepted"] as? Boolean ?: false,
+            platform = map["platform"] as? String ?: "",
+            commission = (map["commission"] as? Number)?.toDouble() ?: 0.0,
+            discount = (map["discount"] as? Number)?.toDouble() ?: 0.0,
+            payout = (map["payout"] as? Number)?.toDouble()
+                ?: ((map["fare"] as? Number)?.toDouble() ?: 0.0),
+            paymentMethod = map["paymentMethod"] as? String ?: "",
+            tip = (map["tip"] as? Number)?.toDouble() ?: 0.0,
+            bonus = (map["bonus"] as? Number)?.toDouble() ?: 0.0,
+            acceptedAt = (map["acceptedAt"] as? Number)?.toLong() ?: 0L,
         )
     }
 }

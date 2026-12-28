@@ -1,11 +1,13 @@
 package com.cryozerg.viajerentable.repository
 
 import android.content.Context
-import com.cryozerg.viajerentable.data.AppSettings
 import com.cryozerg.viajerentable.data.OfferRecord
-import com.cryozerg.viajerentable.data.Vehicle
+import com.cryozerg.viajerentable.data.PlatformSettings
 import com.cryozerg.viajerentable.domain.Analysis
+import com.cryozerg.viajerentable.domain.FareAnalyzer
+import com.cryozerg.viajerentable.domain.TripParser
 import kotlinx.coroutines.flow.MutableSharedFlow
+import java.util.Calendar
 
 class AppRepository private constructor(context: Context) {
     private val prefs = Prefs(context)
@@ -25,6 +27,7 @@ class AppRepository private constructor(context: Context) {
     @Volatile var accessibilityConnected: Boolean = false
     @Volatile private var latestOfferValue: Analysis? = null
     val latestOffer: Analysis? get() = latestOfferValue
+    @Volatile var latestOfferRecordId: Long = 0L
     @Volatile var lastOfferSource: String = ""
     @Volatile var lastOfferText: String = ""
 
@@ -32,23 +35,128 @@ class AppRepository private constructor(context: Context) {
     val totalEarnings: Double get() = prefs.offerHistory.filter { it.accepted }.sumOf { it.net }
     val acceptedCount: Int get() = prefs.offerHistory.count { it.accepted }
 
+    var platformSettings: PlatformSettings
+        get() = prefs.platformSettings
+        set(value) { prefs.platformSettings = value }
+
+    /** Viajes aceptados hoy ( medianoche local a ahora ), ordenados del más nuevo al más antiguo. */
+    fun todayAccepted(): List<OfferRecord> {
+        val start = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return prefs.offerHistory.filter { it.accepted && it.acceptedAt >= start }
+    }
+
+    fun todaySummary(): DaySummary {
+        val records = todayAccepted()
+        return DaySummary(
+            tripCount = records.size,
+            grossFare = records.sumOf { it.fare },
+            withheldByApp = records.sumOf { it.platformWithheld },
+            commission = records.sumOf { it.commission },
+            discounts = records.sumOf { it.discount },
+            payout = records.sumOf { it.payout },
+            fuelCost = records.sumOf { it.fuelCost },
+            tips = records.sumOf { it.tip },
+            bonuses = records.sumOf { it.bonus },
+            cashReceived = records.sumOf { it.cashReceived },
+            cardReceived = records.sumOf { it.cardReceived },
+            netEarnings = records.sumOf { it.net },
+            distanceKm = records.sumOf { it.distanceKm },
+            minutes = records.sumOf { it.minutes },
+        )
+    }
+
+    data class DaySummary(
+        val tripCount: Int,
+        val grossFare: Double,
+        val withheldByApp: Double,
+        val commission: Double,
+        val discounts: Double,
+        val payout: Double,
+        val fuelCost: Double,
+        val tips: Double,
+        val bonuses: Double,
+        val cashReceived: Double,
+        val cardReceived: Double,
+        val netEarnings: Double,
+        val distanceKm: Double,
+        val minutes: Double,
+    ) {
+        val realPerKm: Double get() = if (distanceKm > 0.0) netEarnings / distanceKm else 0.0
+        val realPerHour: Double get() = if (minutes > 0.0) netEarnings / (minutes / 60.0) else 0.0
+    }
+
+    /** Recalcula la última oferta detectada al cambiar de plataforma o de porcentajes, sin duplicar historial. */
+    fun recomputeLatestOffer(): Analysis? {
+        val text = lastOfferText
+        if (text.isBlank()) return latestOfferValue
+        val settings = prefs.settings
+        val platformSettings = prefs.platformSettings
+        val parsed = TripParser.parse(text, settings)
+        val analysis = FareAnalyzer.analyze(
+            distanceKm = parsed.distanceKm ?: 0.0,
+            minutes = parsed.minutes ?: 0.0,
+            fare = parsed.fare ?: 0.0,
+            vehicle = prefs.vehicle,
+            settings = settings,
+            reportedPerKm = parsed.reportedPerKm,
+            platform = platformSettings.activeRate(),
+            platformName = platformSettings.activeLabel(),
+        )
+        latestOfferValue = analysis
+        updates.tryEmit(Unit)
+        return analysis
+    }
+
     fun recordOffer(analysis: Analysis, source: String, rawText: String) {
         latestOfferValue = analysis
         lastOfferSource = source
         lastOfferText = rawText
         val now = System.currentTimeMillis()
+        latestOfferRecordId = now
         addOfferRecord(
             OfferRecord(
                 id = now, timestamp = now, source = source, rawText = rawText.take(500),
                 distanceKm = analysis.distanceKm, minutes = analysis.minutes, fare = analysis.fare,
                 fuelCost = analysis.fuelCost, net = analysis.net, netPerKm = analysis.netPerKm,
                 netPerHour = analysis.netPerHour, verdict = analysis.verdict,
+                platform = analysis.platformName,
+                commission = analysis.platformCommission,
+                discount = analysis.platformDiscount,
+                payout = analysis.payout,
             )
         )
     }
 
     fun addOfferRecord(record: OfferRecord) {
         prefs.offerHistory = listOf(record) + prefs.offerHistory
+        updates.tryEmit(Unit)
+    }
+
+    fun addAcceptedTrip(record: OfferRecord) {
+        val accepted = record.copy(accepted = true, acceptedAt = System.currentTimeMillis())
+        addOfferRecord(accepted)
+    }
+
+    fun acceptTrip(id: Long, paymentMethod: String, tip: Double = 0.0, bonus: Double = 0.0) {
+        prefs.offerHistory = prefs.offerHistory.map { record ->
+            if (record.id != id) record else {
+                val payout = if (record.payout > 0.0) record.payout else record.fare
+                record.copy(
+                    accepted = true,
+                    acceptedAt = System.currentTimeMillis(),
+                    paymentMethod = paymentMethod,
+                    tip = tip,
+                    bonus = bonus,
+                    payout = payout,
+                    net = payout + tip + bonus - record.fuelCost,
+                )
+            }
+        }
         updates.tryEmit(Unit)
     }
 
@@ -78,17 +186,17 @@ class AppRepository private constructor(context: Context) {
         updates.tryEmit(Unit)
     }
 
-    var vehicle: Vehicle
+    var vehicle: com.cryozerg.viajerentable.data.Vehicle
         get() = prefs.vehicle
         set(value) { prefs.vehicle = value }
 
-    var settings: AppSettings
+    var settings: com.cryozerg.viajerentable.data.AppSettings
         get() = prefs.settings
         set(value) { prefs.settings = value }
 
     suspend fun loadProfile() { /* local-only */ }
-    suspend fun saveVehicle(value: Vehicle) { prefs.vehicle = value }
-    suspend fun saveSettings(value: AppSettings) { prefs.settings = value }
+    suspend fun saveVehicle(value: com.cryozerg.viajerentable.data.Vehicle) { prefs.vehicle = value }
+    suspend fun saveSettings(value: com.cryozerg.viajerentable.data.AppSettings) { prefs.settings = value }
 
     companion object {
         @Volatile private var instance: AppRepository? = null

@@ -15,10 +15,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +57,29 @@ fun SettingsScreen(
     var batteryIgnored by remember {
         mutableStateOf((context.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(context.packageName))
     }
+    var platformSettings by remember { mutableStateOf(repository.platformSettings) }
+    var customCountry by remember { mutableStateOf(if (platformSettings.countryCode == "CUSTOM") platformSettings.countryName else "") }
+    var customCurrency by remember { mutableStateOf(if (platformSettings.countryCode == "CUSTOM") platformSettings.currency else "$") }
+
+    LaunchedEffect(revision) {
+        platformSettings = repository.platformSettings
+        if (platformSettings.countryCode == "CUSTOM") {
+            customCountry = platformSettings.countryName
+            customCurrency = platformSettings.currency
+        }
+    }
+
+    fun applyCountry(preset: com.cryozerg.viajerentable.data.CountryPreset) {
+        val updated = if (preset.code == "CUSTOM") {
+            repository.platformSettings.withCountry(preset).copy(
+                countryName = customCountry.ifBlank { preset.name },
+                currency = customCurrency.ifBlank { preset.currency },
+            )
+        } else repository.platformSettings.withCountry(preset)
+        repository.platformSettings = updated
+        platformSettings = updated
+        repository.recomputeLatestOffer()
+    }
 
     fun openUrl(url: String) { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
 
@@ -76,6 +101,45 @@ fun SettingsScreen(
             modifier = Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            SectionCard("País, moneda y comisiones de plataforma") {
+                CountrySelector(settings = platformSettings, onSelect = { applyCountry(it) })
+                if (platformSettings.countryCode == "CUSTOM") {
+                    OutlinedTextField(
+                        value = customCountry,
+                        onValueChange = {
+                            customCountry = it
+                            val updated = platformSettings.copy(countryName = it.ifBlank { "Otro país" })
+                            repository.platformSettings = updated
+                            platformSettings = updated
+                        },
+                        label = { Text("Nombre de tu país") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = customCurrency,
+                        onValueChange = {
+                            customCurrency = it
+                            val updated = platformSettings.copy(currency = it.ifBlank { "$" })
+                            repository.platformSettings = updated
+                            platformSettings = updated
+                        },
+                        label = { Text("Símbolo de moneda") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                PlatformRatesEditor(
+                    settings = platformSettings,
+                    onUpdate = { rate ->
+                        val updated = platformSettings.withRate(rate)
+                        repository.platformSettings = updated
+                        platformSettings = updated
+                        repository.recomputeLatestOffer()
+                    },
+                )
+            }
+
             SectionCard("Permisos") {
                 Text("Globo sobre otras apps: ${if (overlayGranted) "activo" else "pendiente"}")
                 if (!overlayGranted) {
@@ -138,9 +202,25 @@ fun SettingsScreen(
                 Text("Último texto: ${repository.lastNotificationText.take(180).ifBlank { "-" }}")
                 Button(
                     onClick = {
-                        val sample = FareAnalyzer.analyze(8.0, 15.0, 12_000.0, repository.vehicle, repository.settings)
+                        val sample = FareAnalyzer.analyze(
+                            distanceKm = 8.0,
+                            minutes = 15.0,
+                            fare = 12_000.0,
+                            vehicle = repository.vehicle,
+                            settings = repository.settings,
+                            platform = platformSettings.activeRate(),
+                            platformName = platformSettings.activeLabel(),
+                        )
+                        val today = repository.todaySummary()
                         val overlay = OverlayController.get(context)
-                        overlay.show(sample, onOpen = {}, onClose = { overlay.hide() })
+                        overlay.show(
+                            analysis = sample,
+                            onOpen = {},
+                            onClose = { overlay.hide() },
+                            currency = platformSettings.currency,
+                            todayNet = today.netEarnings,
+                            todayTrips = today.tripCount,
+                        )
                     },
                     enabled = overlayGranted,
                     modifier = Modifier.fillMaxWidth(),

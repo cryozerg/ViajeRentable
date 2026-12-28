@@ -39,6 +39,7 @@ import java.util.Locale
 private val GlassDarkStart = Color(0xFF0D1714)
 private val GlassDarkEnd = Color(0xFF122A22)
 private val MintHighlight = Color(0xFF6EE7A8)
+private val CoralWithheld = Color(0xFFFF918C)
 
 @Composable
 fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
@@ -85,11 +86,12 @@ fun VerdictChip(verdict: Verdict) {
     }
 }
 
-/** Tarjeta principal de análisis: mismo lenguaje visual del globo "Glass Verdict". */
+/** Tarjeta principal de análisis: mismo lenguaje del globo, con desglose de la plataforma. */
 @Composable
-fun VerdictHeroCard(analysis: Analysis, modifier: Modifier = Modifier) {
+fun VerdictHeroCard(analysis: Analysis, modifier: Modifier = Modifier, currency: String = "$") {
     val verdictColor = analysis.verdict.color
-    val ratio = if (analysis.targetPerKm > 0.0) analysis.reportedPerKm / analysis.targetPerKm else 0.0
+    val ratio = if (analysis.targetPerKm > 0.0) analysis.effectivePerKm / analysis.targetPerKm else 0.0
+    val withheld = analysis.platformCommission + analysis.platformDiscount
 
     Column(
         modifier = modifier
@@ -98,7 +100,7 @@ fun VerdictHeroCard(analysis: Analysis, modifier: Modifier = Modifier) {
             .background(Brush.linearGradient(listOf(GlassDarkStart, GlassDarkEnd)))
             .border(1.5.dp, verdictColor.copy(alpha = 0.75f), RoundedCornerShape(24.dp))
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -115,16 +117,28 @@ fun VerdictHeroCard(analysis: Analysis, modifier: Modifier = Modifier) {
             VerdictChip(analysis.verdict)
             Spacer(Modifier.weight(1f))
             Text(
-                text = "${formatInt(analysis.reportedPerKm)} /km",
+                text = "${formatInt(analysis.effectivePerKm)} /km",
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
             )
         }
 
+        val platformName = analysis.platformName.ifBlank { "Plataforma" }
         Text(
-            text = "\$/h ${formatInt(analysis.reportedPerHour)}  ·  ${formatInt(analysis.minutes)} min  ·  " +
-                "${String.format(Locale.getDefault(), "%.1f", analysis.distanceKm)} km  ·  \$${formatInt(analysis.fare)}",
+            text = if (withheld > 0.0) {
+                "$platformName · app se queda ${money(withheld, currency)} · descuentos ${money(analysis.platformDiscount, currency)}"
+            } else {
+                "$platformName · sin comisión cargada"
+            },
+            color = CoralWithheld,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+
+        Text(
+            text = "\$/h real ${formatInt(analysis.effectivePerHour)}  ·  ${formatInt(analysis.minutes)} min  ·  " +
+                "${String.format(Locale.getDefault(), "%.1f", analysis.distanceKm)} km  ·  recibes ${money(analysis.payout, currency)}",
             color = Color(0xFFD6E6DD),
             style = MaterialTheme.typography.bodyMedium,
         )
@@ -140,7 +154,7 @@ fun VerdictHeroCard(analysis: Analysis, modifier: Modifier = Modifier) {
                 trackColor = Color(0xFF23362D),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Meta ${formatInt(analysis.targetPerKm)} \$/km", color = Color(0xFF9FB5A9), style = MaterialTheme.typography.labelSmall)
+                Text("Meta ${formatInt(analysis.targetPerKm)} \$/km real", color = Color(0xFF9FB5A9), style = MaterialTheme.typography.labelSmall)
                 Text("${formatInt(ratio * 100.0)}% meta", color = verdictColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
         }
@@ -154,8 +168,8 @@ fun VerdictHeroCard(analysis: Analysis, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Ganancia neta estimada", color = MintHighlight, style = MaterialTheme.typography.bodySmall)
-            Text(money(analysis.net), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Neto tras combustible", color = MintHighlight, style = MaterialTheme.typography.bodySmall)
+            Text(money(analysis.net, currency), color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -175,7 +189,7 @@ fun verdictIcon(verdict: Verdict): String = when (verdict) {
     Verdict.UNKNOWN -> "?"
 }
 
-fun money(value: Double): String = String.format(Locale.getDefault(), "$ %.2f", value)
+fun money(value: Double, currency: String = "$"): String = String.format(Locale.getDefault(), "%s %.2f", currency, value)
 fun formatNumber(value: Double): String = String.format(Locale.getDefault(), "%.2f", value)
 fun formatInt(value: Double): String = String.format(Locale.getDefault(), "%.0f", value)
 

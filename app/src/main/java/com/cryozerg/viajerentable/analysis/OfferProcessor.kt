@@ -30,6 +30,7 @@ object OfferProcessor {
         lastSignature = signature
         lastShownAt = now
 
+        val platformSettings = repository.platformSettings
         val analysis = FareAnalyzer.analyze(
             distanceKm = distance,
             minutes = minutes,
@@ -37,9 +38,12 @@ object OfferProcessor {
             vehicle = repository.vehicle,
             settings = settings,
             reportedPerKm = parsed.reportedPerKm,
+            platform = platformSettings.activeRate(),
+            platformName = platformSettings.activeLabel(),
         )
         repository.recordOffer(analysis, source, text.take(500))
         if (settings.overlayEnabled) {
+            val today = repository.todaySummary()
             OverlayController.get(context).show(
                 analysis = analysis,
                 onOpen = {
@@ -50,6 +54,9 @@ object OfferProcessor {
                     OverlayController.get(context).hide()
                 },
                 onClose = { OverlayController.get(context).hide() },
+                currency = platformSettings.currency,
+                todayNet = today.netEarnings,
+                todayTrips = today.tripCount,
             )
         }
     }

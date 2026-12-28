@@ -2,6 +2,7 @@ package com.cryozerg.viajerentable.domain
 
 import com.cryozerg.viajerentable.data.AppSettings
 import com.cryozerg.viajerentable.data.EngineType
+import com.cryozerg.viajerentable.data.PlatformRate
 import com.cryozerg.viajerentable.data.Verdict
 import com.cryozerg.viajerentable.data.Vehicle
 import kotlin.math.max
@@ -21,6 +22,13 @@ data class Analysis(
     val targetPerHour: Double,
     val verdict: Verdict,
     val missingData: List<String>,
+    val grossFare: Double = fare,
+    val platformCommission: Double = 0.0,
+    val platformDiscount: Double = 0.0,
+    val payout: Double = fare,
+    val effectivePerKm: Double = reportedPerKm,
+    val effectivePerHour: Double = reportedPerHour,
+    val platformName: String = "",
 )
 
 object FareAnalyzer {
@@ -33,6 +41,8 @@ object FareAnalyzer {
         vehicle: Vehicle,
         settings: AppSettings,
         reportedPerKm: Double? = null,
+        platform: PlatformRate? = null,
+        platformName: String = "",
     ): Analysis {
         val missing = mutableListOf<String>()
         if (distanceKm <= 0.0) missing.add("distancia")
@@ -47,18 +57,31 @@ object FareAnalyzer {
             else ->
                 effectiveKm / max(0.1, vehicle.kmPerLiter) * fuelPrice * vehicle.engineType.costFactor
         }
-        val net = max(0.0, fare) - fuelCost
+
+        val gross = max(0.0, fare)
+        val commission = gross * (platform?.commissionPct ?: 0.0) / 100.0
+        val discount = gross * (platform?.discountPct ?: 0.0) / 100.0
+        val payout = (gross - commission - discount).coerceAtLeast(0.0)
+        val net = payout - fuelCost
         val netPerKm = if (distanceKm > 0.0) net / distanceKm else 0.0
         val netPerHour = if (minutes > 0.0) net / (minutes / 60.0) else 0.0
         val operatingCostPerKm = if (distanceKm > 0.0) fuelCost / distanceKm else 0.0
 
-        val appPerKm = reportedPerKm?.takeIf { it > 0.0 }
-            ?: if (distanceKm > 0.0) max(0.0, fare) / distanceKm else 0.0
-        val appPerHour = if (minutes > 0.0) max(0.0, fare) / (minutes / 60.0) else 0.0
+        // Tarifa bruta informada por la app (antes de comisión)
+        val reportedKmAux = reportedPerKm?.takeIf { it > 0.0 }
+            ?: if (distanceKm > 0.0) gross / distanceKm else 0.0
+        val reportedHourAux = if (minutes > 0.0) gross / (minutes / 60.0) else 0.0
 
-        val ratioKm = if (settings.baseProfitPerKm > 0.0) appPerKm / settings.baseProfitPerKm else Double.MAX_VALUE
+        // Valores reales después de comisión y descuentos/promos de la plataforma
+        val effectivePerKm = if (distanceKm > 0.0) payout / distanceKm else 0.0
+        val effectivePerHour = if (minutes > 0.0) payout / (minutes / 60.0) else 0.0
+
+        val judgedPerKm = if (platform != null) effectivePerKm else reportedKmAux
+        val judgedPerHour = if (platform != null) effectivePerHour else reportedHourAux
+
+        val ratioKm = if (settings.baseProfitPerKm > 0.0) judgedPerKm / settings.baseProfitPerKm else Double.MAX_VALUE
         val ratioHour = if (settings.baseProfitPerHour > 0.0 && minutes > 0.0) {
-            appPerHour / settings.baseProfitPerHour
+            judgedPerHour / settings.baseProfitPerHour
         } else {
             Double.MAX_VALUE
         }
@@ -83,12 +106,19 @@ object FareAnalyzer {
             netPerKm = netPerKm,
             netPerHour = netPerHour,
             operatingCostPerKm = operatingCostPerKm,
-            reportedPerKm = appPerKm,
-            reportedPerHour = appPerHour,
+            reportedPerKm = reportedKmAux,
+            reportedPerHour = reportedHourAux,
             targetPerKm = settings.baseProfitPerKm,
             targetPerHour = settings.baseProfitPerHour,
             verdict = verdict,
             missingData = missing,
+            grossFare = gross,
+            platformCommission = commission,
+            platformDiscount = discount,
+            payout = payout,
+            effectivePerKm = effectivePerKm,
+            effectivePerHour = effectivePerHour,
+            platformName = platformName,
         )
     }
 }

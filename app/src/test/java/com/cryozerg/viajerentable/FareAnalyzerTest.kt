@@ -2,6 +2,9 @@ package com.cryozerg.viajerentable
 
 import com.cryozerg.viajerentable.data.AppSettings
 import com.cryozerg.viajerentable.data.EngineType
+import com.cryozerg.viajerentable.data.PlatformRate
+import com.cryozerg.viajerentable.data.PlatformSettings
+import com.cryozerg.viajerentable.data.RidePlatform
 import com.cryozerg.viajerentable.data.Verdict
 import com.cryozerg.viajerentable.data.Vehicle
 import com.cryozerg.viajerentable.domain.FareAnalyzer
@@ -180,5 +183,65 @@ class FareAnalyzerTest {
 
         assertEquals(210.0, restored.costPerKwh, 0.01)
         assertEquals(1_900.0, restored.fuelPricePerLiter, 0.01)
+    }
+
+    @Test
+    fun platformCommissionAndDiscountReduceRealVerdict() {
+        val uber = PlatformRate(RidePlatform.UBER.id, commissionPct = 25.0, discountPct = 10.0)
+        val strictSettings = settings.copy(baseProfitPerKm = 800.0)
+        val noPlatform = FareAnalyzer.analyze(10.0, 20.0, 10_000.0, vehicle, strictSettings)
+        val withPlatform = FareAnalyzer.analyze(
+            distanceKm = 10.0,
+            minutes = 20.0,
+            fare = 10_000.0,
+            vehicle = vehicle,
+            settings = strictSettings,
+            platform = uber,
+            platformName = "Uber",
+        )
+
+        assertEquals(2_500.0, withPlatform.platformCommission, 0.01)
+        assertEquals(1_000.0, withPlatform.platformDiscount, 0.01)
+        assertEquals(6_500.0, withPlatform.payout, 0.01)
+        assertEquals(4_900.0, withPlatform.net, 0.01)
+        assertEquals(650.0, withPlatform.effectivePerKm, 0.01)
+        assertEquals(Verdict.GOOD, noPlatform.verdict)
+        assertEquals(Verdict.FAIR, withPlatform.verdict)
+    }
+
+    @Test
+    fun countryPresetsAndPlatformSettingsRoundTrip() {
+        val arg = PlatformSettings().withCountry(PlatformSettings.byCode("AR"))
+        assertEquals("Argentina", arg.countryName)
+        assertEquals("UBER", arg.selectedPlatformId)
+        assertEquals(25.0, arg.activeRate()?.commissionPct ?: 0.0, 0.01)
+
+        val updated = arg.copy(selectedPlatformId = "DIDI").withRate(PlatformRate("DIDI", 30.0, 5.0))
+        val restored = PlatformSettings.fromJson(
+            org.json.JSONObject(updated.toMap()).toString()
+        )
+        assertEquals("DIDI", restored.selectedPlatformId)
+        assertEquals(30.0, restored.activeRate()?.commissionPct ?: 0.0, 0.01)
+        assertEquals(5.0, restored.activeRate()?.discountPct ?: 0.0, 0.01)
+    }
+
+    @Test
+    fun acceptedTripBreakdownTracksCashAndCard() {
+        val cash = com.cryozerg.viajerentable.data.OfferRecord(
+            fare = 10_000.0,
+            payout = 7_500.0,
+            commission = 2_500.0,
+            fuelCost = 1_600.0,
+            tip = 500.0,
+            paymentMethod = com.cryozerg.viajerentable.data.OfferRecord.PaymentMethod.CASH,
+        )
+        val card = cash.copy(paymentMethod = com.cryozerg.viajerentable.data.OfferRecord.PaymentMethod.CARD)
+
+        assertEquals(2_500.0, cash.platformWithheld, 0.01)
+        assertEquals(8_000.0, cash.grossReceived, 0.01)
+        assertEquals(8_000.0, cash.cashReceived, 0.01)
+        assertEquals(0.0, cash.cardReceived, 0.01)
+        assertEquals(0.0, card.cashReceived, 0.01)
+        assertEquals(8_000.0, card.cardReceived, 0.01)
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.cryozerg.viajerentable.data.AppSettings
 import com.cryozerg.viajerentable.data.OfferRecord
+import com.cryozerg.viajerentable.data.PlatformSettings
 import com.cryozerg.viajerentable.data.Vehicle
 import com.cryozerg.viajerentable.data.toJsonArray
 import com.cryozerg.viajerentable.data.toOfferRecords
@@ -19,6 +20,10 @@ internal class Prefs(context: Context) {
     var settings: AppSettings
         get() = getObject("settings")?.let { AppSettings.from(it) } ?: AppSettings()
         set(value) = putObject("settings", value.toMap())
+
+    var platformSettings: PlatformSettings
+        get() = PlatformSettings.fromJson(prefs.getString("platform_settings", null))
+        set(value) = prefs.edit { putString("platform_settings", JSONObject(value.toMap()).toString()) }
 
     var offerHistory: List<OfferRecord>
         get() = prefs.getString("offer_history", null)?.toOfferRecords() ?: emptyList()

@@ -57,6 +57,7 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
 ) {
     val context = LocalContext.current
+    var platformSettings by remember { mutableStateOf(repository.platformSettings) }
     var analysis by remember { mutableStateOf<Analysis?>(null) }
     var loading by remember { mutableStateOf(true) }
     var ocrStatus by remember { mutableStateOf(repository.ocrStatus) }
@@ -103,6 +104,7 @@ fun HomeScreen(
     LaunchedEffect(revision) {
         suspend fun refresh() {
             analysis = repository.latestOffer
+            platformSettings = repository.platformSettings
             loading = false
             ocrStatus = repository.ocrStatus
             accessEnabled = Settings.Secure.getString(
@@ -135,6 +137,15 @@ fun HomeScreen(
                 StatusChip(label = if (ocrActive) "OCR activa" else "OCR inactiva", active = ocrActive)
                 StatusChip(label = if (accessEnabled) "Accesibilidad activa" else "Accesibilidad off", active = accessEnabled)
             }
+
+            PlatformSelector(
+                settings = platformSettings,
+                onSelect = { platformId ->
+                    repository.platformSettings = platformSettings.copy(selectedPlatformId = platformId)
+                    platformSettings = repository.platformSettings
+                    analysis = repository.recomputeLatestOffer()
+                },
+            )
 
             SectionCard("Lectura de pantalla (OCR)") {
                 Text("Estado: ${if (ocrActive) "activa" else "inactiva"} · $ocrStatus", style = MaterialTheme.typography.bodySmall)
@@ -176,7 +187,7 @@ fun HomeScreen(
                 }
                 else -> {
                     val current = analysis!!
-                    VerdictHeroCard(current)
+                    VerdictHeroCard(current, currency = repository.platformSettings.currency)
 
                     if (current.missingData.isNotEmpty()) {
                         Text(
@@ -187,13 +198,15 @@ fun HomeScreen(
                     SectionCard("Datos leídos de la oferta") {
                         DetailRow("Distancia", "${formatNumber(current.distanceKm)} km")
                         DetailRow("Tiempo", "${formatNumber(current.minutes)} min")
-                        DetailRow("Tarifa", money(current.fare))
+                        DetailRow("Tarifa bruta (antes de app)", money(current.grossFare, platformSettings.currency))
                     }
-                    SectionCard("Desglose informativo") {
-                        DetailRow("Combustible / energía", "-${money(current.fuelCost)}")
-                        DetailRow("Costo operativo por km", money(current.operatingCostPerKm))
-                        DetailRow("Neto por km", money(current.netPerKm))
-                        DetailRow("Ganancia neta", money(current.net))
+                    SectionCard("Desglose de la plataforma y neto") {
+                        DetailRow("Comisión ${platformSettings.activeLabel()}", "-${money(current.platformCommission, platformSettings.currency)}")
+                        DetailRow("Descuentos / promos", "-${money(current.platformDiscount, platformSettings.currency)}")
+                        DetailRow("Recibes de la app", money(current.payout, platformSettings.currency))
+                        DetailRow("Combustible / energía", "-${money(current.fuelCost, platformSettings.currency)}")
+                        DetailRow("Neto por km real", money(current.netPerKm, platformSettings.currency))
+                        DetailRow("Ganancia neta real", money(current.net, platformSettings.currency))
                     }
                 }
             }
@@ -204,10 +217,14 @@ fun HomeScreen(
             if (BuildConfig.DEBUG) {
                 OutlinedButton(
                     onClick = {
+                        val today = repository.todaySummary()
                         OverlayController.get(context).show(
-                            analysis = sampleAnalysis(),
+                            analysis = sampleAnalysis(platformSettings.activeRate(), platformSettings.activeLabel()),
                             onOpen = {},
                             onClose = {},
+                            currency = platformSettings.currency,
+                            todayNet = today.netEarnings,
+                            todayTrips = today.tripCount,
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -236,19 +253,13 @@ private fun StatusChip(label: String, active: Boolean) {
     }
 }
 
-private fun sampleAnalysis(): Analysis = Analysis(
-    distanceKm = 7.2,
-    minutes = 18.0,
-    fare = 4000.0,
-    fuelCost = 1200.0,
-    net = 2800.0,
-    netPerKm = 388.9,
-    netPerHour = 9333.3,
-    operatingCostPerKm = 166.7,
-    reportedPerKm = 555.6,
-    reportedPerHour = 13333.3,
-    targetPerKm = 500.0,
-    targetPerHour = 10000.0,
-    verdict = Verdict.GOOD,
-    missingData = emptyList(),
-)
+private fun sampleAnalysis(rate: com.cryozerg.viajerentable.data.PlatformRate?, platformName: String): Analysis =
+    com.cryozerg.viajerentable.domain.FareAnalyzer.analyze(
+        distanceKm = 7.2,
+        minutes = 18.0,
+        fare = 4000.0,
+        vehicle = com.cryozerg.viajerentable.data.Vehicle(),
+        settings = com.cryozerg.viajerentable.data.AppSettings(baseProfitPerKm = 350.0),
+        platform = rate,
+        platformName = platformName,
+    )
