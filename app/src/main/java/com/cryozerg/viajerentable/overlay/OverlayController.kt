@@ -455,7 +455,7 @@ class OverlayController private constructor(private val context: Context) {
                     currentX = (params.x + params.width / 2f).toFloat()
                     currentY = (params.y + params.height / 2f).toFloat()
                     snapToEdge(params, bubble)
-                    // Click simple se maneja en setOnClickListener
+                    if (!moved) toggle() // toque corto: desplegar / plegar
                     true
                 }
                 else -> false
