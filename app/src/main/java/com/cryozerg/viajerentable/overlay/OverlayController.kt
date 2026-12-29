@@ -14,6 +14,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -36,6 +37,7 @@ import kotlin.math.roundToInt
  * - Si no hay viaje, la burbuja se queda collapsada (plegada).
  */
 class OverlayController private constructor(private val context: Context) {
+    private val TAG = "OverlayVR"
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val metrics = context.resources.displayMetrics
     private val density = metrics.density
@@ -82,6 +84,7 @@ class OverlayController private constructor(private val context: Context) {
             return
         }
         if (!canDraw()) return
+        Log.d(TAG, "show() fare=${analysis.fare} dist=${analysis.distanceKm} isExpanded=$isExpanded")
 
         this.onOpenCallback = onOpen
         this.onCloseCallback = onClose
@@ -100,52 +103,66 @@ class OverlayController private constructor(private val context: Context) {
         if (isExpanded) {
             rebuildPanel()
         } else {
-            showBubble()
+            showBubbleSafe()
         }
     }
 
     /** Alterna entre burbuja collapsada y panel expandido. */
     fun toggle() {
-        if (isExpanded) collapse() else expand()
+        Log.d(TAG, "toggle() isExpanded=$isExpanded currentAnalysis=${currentAnalysis != null}")
+        if (isExpanded) {
+            collapse()
+        } else if (currentAnalysis != null) {
+            expand()
+        }
     }
 
     private fun expand() {
+        Log.d(TAG, "expand() currentAnalysis=${currentAnalysis != null}")
         if (currentAnalysis == null) return
-        hideViews()
-        val accent = verdictAccent(currentAnalysis!!.verdict)
-        val accentText = verdictTextColor(currentAnalysis!!.verdict)
-        val (card, close, openApp) = buildPanel(accent, accentText, currentAnalysis!!, currency, todayNet, todayTrips)
+        runCatching {
+            hideViews()
+            val accent = verdictAccent(currentAnalysis!!.verdict)
+            val accentText = verdictTextColor(currentAnalysis!!.verdict)
+            val (card, close, openApp) = buildPanel(accent, accentText, currentAnalysis!!, currency, todayNet, todayTrips)
 
-        val width = (metrics.widthPixels * 0.92f).coerceAtMost(420f * density).roundToInt()
-        panelParams = WindowManager.LayoutParams(
-            width,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = ((screenWidth - width) / 2f).roundToInt()
-            y = (120f * density).roundToInt()
-        }
+            // Panel compacto (ancho reducido)
+            val width = (metrics.widthPixels * 0.80f).coerceAtMost(280f * density).roundToInt()
+            panelParams = WindowManager.LayoutParams(
+                width,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = ((screenWidth - width) / 2f).roundToInt()
+                y = (100f * density).roundToInt()
+            }
 
-        attachPanelDrag(card, panelParams!!, card, close, openApp)
-        close.setOnClickListener { hide() }
-        openApp.setOnClickListener {
-            onOpenCallback?.invoke()
+            attachPanelDrag(card, panelParams!!, card, close, openApp)
+            close.setOnClickListener { hide() }
+            openApp.setOnClickListener {
+                onOpenCallback?.invoke()
+                hide()
+            }
+            panel = card
+            windowManager.addView(card, panelParams!!)
+            isExpanded = true
+            handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
+            Log.d(TAG, "expand() panel added")
+        }.onFailure { e ->
+            Log.e(TAG, "expand() failed", e)
             hide()
         }
-        panel = card
-        runCatching { windowManager.addView(card, panelParams!!) }
-        isExpanded = true
-        handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
     }
 
     private fun collapse() {
+        Log.d(TAG, "collapse() currentAnalysis=${currentAnalysis != null}")
         hideViews()
-        if (currentAnalysis != null) showBubble()
+        if (currentAnalysis != null) showBubbleSafe()
         isExpanded = false
         handler.removeCallbacks(autoHideRunnable)
     }
@@ -165,6 +182,7 @@ class OverlayController private constructor(private val context: Context) {
     }
 
     private fun hideViews() {
+        Log.d(TAG, "hideViews() bubble=${bubble != null} panel=${panel != null}")
         handler.removeCallbacks(autoHideRunnable)
         bubble?.let { runCatching { windowManager.removeView(it) } }
         panel?.let { runCatching { windowManager.removeView(it) } }
@@ -174,6 +192,7 @@ class OverlayController private constructor(private val context: Context) {
 
     /** Muestra (o reubica) la burbuja pequeña collapsada. */
     private fun showBubble() {
+        Log.d(TAG, "showBubble() currentAnalysis=${currentAnalysis != null} bubble=$bubble")
         bubble?.let { runCatching { windowManager.removeView(it) } }
         val analysis = currentAnalysis ?: return
         val accent = verdictAccent(analysis.verdict)
@@ -214,40 +233,53 @@ class OverlayController private constructor(private val context: Context) {
         bubble = bubbleView
         bubbleParams = params
         runCatching { windowManager.addView(bubbleView, params) }
+        Log.d(TAG, "showBubble() added view, bubbleSize=$bubbleSize")
+    }
+
+    private fun showBubbleSafe() {
+        runCatching { showBubble() }.onFailure { e ->
+            Log.e(TAG, "showBubble() failed", e)
+            hide()
+        }
     }
 
     /** Reconstruye el panel expandido con los datos actuales. */
     private fun rebuildPanel() {
         if (!isExpanded || currentAnalysis == null) return
-        hideViews()
-        val accent = verdictAccent(currentAnalysis!!.verdict)
-        val accentText = verdictTextColor(currentAnalysis!!.verdict)
-        val (card, close, openApp) = buildPanel(accent, accentText, currentAnalysis!!, currency, todayNet, todayTrips)
+        runCatching {
+            hideViews()
+            val accent = verdictAccent(currentAnalysis!!.verdict)
+            val accentText = verdictTextColor(currentAnalysis!!.verdict)
+            val (card, close, openApp) = buildPanel(accent, accentText, currentAnalysis!!, currency, todayNet, todayTrips)
 
-        val width = panelParams?.width ?: (metrics.widthPixels * 0.92f).coerceAtMost(420f * density).roundToInt()
-        panelParams = WindowManager.LayoutParams(
-            width,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = ((screenWidth - width) / 2f).roundToInt()
-            y = (120f * density).roundToInt()
-        }
+            val width = panelParams?.width ?: (metrics.widthPixels * 0.80f).coerceAtMost(280f * density).roundToInt()
+            panelParams = WindowManager.LayoutParams(
+                width,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = ((screenWidth - width) / 2f).roundToInt()
+                y = (100f * density).roundToInt()
+            }
 
-        attachPanelDrag(card, panelParams!!, card, close, openApp)
-        close.setOnClickListener { hide() }
-        openApp.setOnClickListener {
-            onOpenCallback?.invoke()
+            attachPanelDrag(card, panelParams!!, card, close, openApp)
+            close.setOnClickListener { hide() }
+            openApp.setOnClickListener {
+                onOpenCallback?.invoke()
+                hide()
+            }
+            panel = card
+            windowManager.addView(card, panelParams!!)
+            handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
+        }.onFailure { e ->
+            Log.e(TAG, "rebuildPanel() failed", e)
             hide()
         }
-        panel = card
-        runCatching { windowManager.addView(card, panelParams!!) }
-        handler.postDelayed(autoHideRunnable, AUTO_HIDE_MS)
     }
 
     private fun buildPanel(
@@ -262,47 +294,47 @@ class OverlayController private constructor(private val context: Context) {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 20f * density
-                setColor(Color.argb(245, 13, 23, 20))
-                setStroke((2f * density).roundToInt(), accent)
+                cornerRadius = 16f * density
+                setColor(Color.argb(240, 13, 23, 20))
+                setStroke((1.5f * density).roundToInt(), accent)
             }
-            elevation = 16f * density
+            elevation = 12f * density
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
 
-        // Barra superior
+        // Barra superior compacta
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         top.addView(TextView(context).apply {
             text = "🚕"
-            textSize = 22f
-            setPadding(0, 0, dp(10), 0)
+            textSize = 18f
+            setPadding(0, 0, dp(8), 0)
         })
         top.addView(TextView(context).apply {
             text = "Viaje Rentable"
-            textSize = 18f
+            textSize = 15f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
         })
         top.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
         val close = TextView(context).apply {
             text = "✕"
-            textSize = 20f
+            textSize = 17f
             setTextColor(Color.rgb(159, 181, 169))
-            setPadding(dp(4), dp(2), dp(2), dp(2))
+            setPadding(dp(4), dp(1), dp(2), dp(1))
         }
         top.addView(close)
         card.addView(top)
 
         card.addView(TextView(context).apply {
             text = analysis.verdict.label
-            textSize = 14f
+            textSize = 13f
             setTextColor(accentText)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(6), 0, dp(2))
+            setPadding(0, dp(4), 0, dp(2))
             gravity = Gravity.CENTER_HORIZONTAL
         })
 
@@ -316,9 +348,9 @@ class OverlayController private constructor(private val context: Context) {
                 setSpan(ForegroundColorSpan(Color.WHITE), label.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(StyleSpan(Typeface.BOLD), label.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            textSize = 30f
+            textSize = 22f
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(2), 0, dp(8))
+            setPadding(0, dp(2), 0, dp(6))
         })
 
         // Comparación clara: Oferta − App = Recibes
@@ -327,45 +359,45 @@ class OverlayController private constructor(private val context: Context) {
         val compare = "Oferta ${money(analysis.grossFare, currency)}  −  App ${money(withheld, currency)} (${formatInt(pct)}%)  =  ${money(analysis.payout, currency)}"
         card.addView(TextView(context).apply {
             text = buildCompareLine(compare, currency, analysis)
-            textSize = 11.5f
+            textSize = 10f
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(4), 0, dp(10))
+            setPadding(0, dp(3), 0, dp(8))
         })
 
-        // Neto real (tras combustible)
+        // Neto real (tras combustible) más compacto
         val netRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 12f * density
+                cornerRadius = 10f * density
                 setColor(Color.rgb(24, 46, 38))
             }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
         netRow.addView(TextView(context).apply {
             text = "Neto real (tras combustible)"
-            textSize = 11f
+            textSize = 10f
             setTextColor(Color.rgb(180, 235, 205))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         netRow.addView(TextView(context).apply {
             text = money(analysis.net, currency)
-            textSize = 19f
+            textSize = 16f
             setTextColor(accentText)
             typeface = Typeface.DEFAULT_BOLD
         })
         card.addView(netRow)
 
-        // Métricas
+        // Métricas más pequeñas
         val perKm = "${money(analysis.effectivePerKm, currency)}/km"
         val perHour = "${money(analysis.effectivePerHour, currency)}/h"
         card.addView(TextView(context).apply {
             text = "$perKm real  ·  $perHour  ·  ${formatNumber(analysis.distanceKm)} km  ·  ${formatInt(analysis.minutes)} min"
-            textSize = 11f
+            textSize = 10f
             setTextColor(Color.rgb(210, 220, 215))
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(10), 0, dp(8))
+            setPadding(0, dp(8), 0, dp(6))
         })
 
         // Barra meta
@@ -378,14 +410,14 @@ class OverlayController private constructor(private val context: Context) {
             row.addView(ProgressBarView(context).apply {
                 fraction = ratio.coerceIn(0.0, 1.0).toFloat()
                 barColor = accent
-                layoutParams = LinearLayout.LayoutParams(0, dp(7), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(6), 1f)
             })
             row.addView(TextView(context).apply {
                 text = String.format(Locale.getDefault(), "%.0f%% meta", ratio * 100.0)
-                textSize = 11f
+                textSize = 10f
                 setTextColor(accentText)
                 typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(8), 0, 0, 0)
+                setPadding(dp(6), 0, 0, 0)
             })
             card.addView(row)
         }
@@ -394,26 +426,26 @@ class OverlayController private constructor(private val context: Context) {
         if (todayTrips > 0 || todayNet != 0.0) {
             card.addView(TextView(context).apply {
                 text = buildTodayLine(currency, todayNet, todayTrips)
-                textSize = 11f
+                textSize = 10f
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(8), 0, 0)
+                setPadding(0, dp(6), 0, 0)
             })
         }
 
-        // Botón abrir app
+        // Botón abrir app más pequeño
         val openApp = TextView(context).apply {
             text = "Abrir app"
-            textSize = 13f
+            textSize = 12f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 10f * density
+                cornerRadius = 8f * density
                 setColor(accent)
             }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(10) }
         }
         card.addView(openApp)
 
@@ -504,14 +536,16 @@ class OverlayController private constructor(private val context: Context) {
         handle.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    val loc = IntArray(2)
-                    val x = event.rawX.toInt()
-                    val y = event.rawY.toInt()
-                    val onButton = listOf(close, openApp).any { v ->
-                        v.getLocationOnScreen(loc)
-                        x >= loc[0] && x <= loc[0] + v.width && y >= loc[1] && y <= loc[1] + v.height
+                    runCatching {
+                        val loc = IntArray(2)
+                        val x = event.rawX.toInt()
+                        val y = event.rawY.toInt()
+                        val onButton = listOf(close, openApp).any { v ->
+                            v.getLocationOnScreen(loc)
+                            x >= loc[0] && x <= loc[0] + v.width && y >= loc[1] && y <= loc[1] + v.height
+                        }
+                        if (onButton) return@runCatching false
                     }
-                    if (onButton) return@setOnTouchListener false
 
                     startX = event.rawX
                     startY = event.rawY
@@ -532,8 +566,10 @@ class OverlayController private constructor(private val context: Context) {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    currentX = (params.x + params.width / 2f).toFloat()
-                    currentY = (params.y + params.height / 2f).toFloat()
+                    runCatching {
+                        currentX = (params.x + params.width / 2f).toFloat()
+                        currentY = (params.y + params.height / 2f).toFloat()
+                    }
                     if (!moved) {
                         collapse()
                     }
