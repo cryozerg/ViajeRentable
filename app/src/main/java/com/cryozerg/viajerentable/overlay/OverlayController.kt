@@ -252,7 +252,8 @@ class OverlayController private constructor(private val context: Context) {
             val accentText = verdictTextColor(currentAnalysis!!.verdict)
             val (card, close, openApp) = buildPanel(accent, accentText, currentAnalysis!!, currency, todayNet, todayTrips)
 
-            val width = panelParams?.width ?: (metrics.widthPixels * 0.80f).coerceAtMost(280f * density).roundToInt()
+            // Panel alargado y compacto (más ancho, menos alto)
+            val width = panelParams?.width ?: (metrics.widthPixels * 0.90f).coerceAtMost(360f * density).roundToInt()
             panelParams = WindowManager.LayoutParams(
                 width,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -264,7 +265,7 @@ class OverlayController private constructor(private val context: Context) {
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
                 x = ((screenWidth - width) / 2f).roundToInt()
-                y = (100f * density).roundToInt()
+                y = (90f * density).roundToInt()
             }
 
             attachPanelDrag(card, panelParams!!, card, close, openApp)
@@ -294,13 +295,13 @@ class OverlayController private constructor(private val context: Context) {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 16f * density
-                setColor(Color.argb(240, 13, 23, 20))
-                setStroke((1.5f * density).roundToInt(), accent)
+                cornerRadius = 18f * density
+                setColor(Color.argb(242, 13, 23, 20))
+                setStroke((2f * density).roundToInt(), accent)
             }
-            elevation = 12f * density
+            elevation = 14f * density
             outlineProvider = ViewOutlineProvider.BACKGROUND
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
 
         // Barra superior compacta
@@ -329,16 +330,15 @@ class OverlayController private constructor(private val context: Context) {
         top.addView(close)
         card.addView(top)
 
+        // Fila 1: veredicto + "Recibes $" grande (centrado)
         card.addView(TextView(context).apply {
             text = analysis.verdict.label
             textSize = 13f
             setTextColor(accentText)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(4), 0, dp(2))
             gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(3), 0, dp(2))
         })
-
-        // Principal: Recibes $
         card.addView(TextView(context).apply {
             val label = "Recibes "
             val amount = money(analysis.payout, currency)
@@ -348,91 +348,29 @@ class OverlayController private constructor(private val context: Context) {
                 setSpan(ForegroundColorSpan(Color.WHITE), label.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(StyleSpan(Typeface.BOLD), label.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            textSize = 22f
+            textSize = 24f
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(2), 0, dp(6))
+            setPadding(0, dp(2), 0, dp(8))
         })
 
-        // Comparación clara: Oferta − App = Recibes
-        val withheld = analysis.platformCommission + analysis.platformDiscount
-        val pct = if (analysis.grossFare > 0.0) (analysis.platformCommission / analysis.grossFare * 100.0) else 0.0
-        val compare = "Oferta ${money(analysis.grossFare, currency)}  −  App ${money(withheld, currency)} (${formatInt(pct)}%)  =  ${money(analysis.payout, currency)}"
-        card.addView(TextView(context).apply {
-            text = buildCompareLine(compare, currency, analysis)
-            textSize = 10f
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(3), 0, dp(8))
-        })
+        // Fila 2: Oferta − App = Recibes (colores diferenciados)
+        val gross = money(analysis.grossFare, currency)
+        val withheld = money(analysis.platformCommission + analysis.platformDiscount, currency)
+        val payout = money(analysis.payout, currency)
+        val pct = if (analysis.grossFare > 0.0) {
+            String.format(Locale.getDefault(), "%.0f", analysis.platformCommission / analysis.grossFare * 100.0)
+        } else "0"
+        card.addView(buildCompareRow(context, gross, withheld, pct, payout))
 
-        // Neto real (tras combustible) más compacto
-        val netRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 10f * density
-                setColor(Color.rgb(24, 46, 38))
-            }
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-        }
-        netRow.addView(TextView(context).apply {
-            text = "Neto real (tras combustible)"
-            textSize = 10f
-            setTextColor(Color.rgb(180, 235, 205))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        netRow.addView(TextView(context).apply {
-            text = money(analysis.net, currency)
-            textSize = 16f
-            setTextColor(accentText)
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        card.addView(netRow)
-
-        // Métricas más pequeñas
+        // Fila 3: métricas con colores ($/km, $/h, km, min, meta)
         val perKm = "${money(analysis.effectivePerKm, currency)}/km"
         val perHour = "${money(analysis.effectivePerHour, currency)}/h"
-        card.addView(TextView(context).apply {
-            text = "$perKm real  ·  $perHour  ·  ${formatNumber(analysis.distanceKm)} km  ·  ${formatInt(analysis.minutes)} min"
-            textSize = 10f
-            setTextColor(Color.rgb(210, 220, 215))
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(8), 0, dp(6))
-        })
+        card.addView(buildMetricsRow(context, perKm, perHour, analysis.effectivePerKm, analysis.distanceKm, analysis.minutes, analysis.targetPerKm, accent))
 
-        // Barra meta
-        if (analysis.targetPerKm > 0.0) {
-            val ratio = analysis.effectivePerKm / analysis.targetPerKm
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            row.addView(ProgressBarView(context).apply {
-                fraction = ratio.coerceIn(0.0, 1.0).toFloat()
-                barColor = accent
-                layoutParams = LinearLayout.LayoutParams(0, dp(6), 1f)
-            })
-            row.addView(TextView(context).apply {
-                text = String.format(Locale.getDefault(), "%.0f%% meta", ratio * 100.0)
-                textSize = 10f
-                setTextColor(accentText)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(dp(6), 0, 0, 0)
-            })
-            card.addView(row)
-        }
+        // Fila 4: Neto tras combustible + Hoy (colores diferenciados)
+        card.addView(buildNetoHoyRow(context, analysis.net, todayNet, todayTrips, accentText))
 
-        // Pie: hoy
-        if (todayTrips > 0 || todayNet != 0.0) {
-            card.addView(TextView(context).apply {
-                text = buildTodayLine(currency, todayNet, todayTrips)
-                textSize = 10f
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(6), 0, 0)
-            })
-        }
-
-        // Botón abrir app más pequeño
+        // Botón abrir app (más pequeño, al final)
         val openApp = TextView(context).apply {
             text = "Abrir app"
             textSize = 12f
@@ -450,6 +388,149 @@ class OverlayController private constructor(private val context: Context) {
         card.addView(openApp)
 
         return Triple(card, close, openApp)
+    }
+
+    /** Fila: Oferta (gris) − App (coral) = Recibes (verde) */
+    private fun buildCompareRow(context: Context, gross: String, withheld: String, pct: String, payout: String): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        row.addView(TextView(context).apply {
+            text = "Oferta "
+            textSize = 10.5f
+            setTextColor(Color.rgb(180, 190, 185))
+        })
+        row.addView(TextView(context).apply {
+            text = gross
+            textSize = 13f
+            setTextColor(Color.rgb(220, 230, 225))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        row.addView(TextView(context).apply {
+            text = "  −  "
+            textSize = 10.5f
+            setTextColor(Color.rgb(159, 181, 169))
+        })
+        row.addView(TextView(context).apply {
+            text = "App $withheld ($pct%)"
+            textSize = 10.5f
+            setTextColor(Color.rgb(255, 145, 140))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        row.addView(TextView(context).apply {
+            text = "  =  "
+            textSize = 10.5f
+            setTextColor(Color.rgb(159, 181, 169))
+        })
+        row.addView(TextView(context).apply {
+            text = payout
+            textSize = 13f
+            setTextColor(Color.rgb(110, 231, 168))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        return row
+    }
+
+    /** Fila: $/km (azul) · $/h (amarillo) · km (gris) · min (gris) · meta (verde) */
+    private fun buildMetricsRow(context: Context, perKm: String, perHour: String, effectivePerKm: Double, distanceKm: Double, minutes: Double, targetPerKm: Double, accent: Int): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        row.addView(TextView(context).apply {
+            text = "$perKm real"
+            textSize = 10.5f
+            setTextColor(Color.rgb(143, 184, 255))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        row.addView(TextView(context).apply {
+            text = "  ·  "
+            textSize = 10.5f
+            setTextColor(Color.rgb(159, 181, 169))
+        })
+        row.addView(TextView(context).apply {
+            text = perHour
+            textSize = 10.5f
+            setTextColor(Color.rgb(255, 224, 150))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        row.addView(TextView(context).apply {
+            text = "  ·  "
+            textSize = 10.5f
+            setTextColor(Color.rgb(159, 181, 169))
+        })
+        row.addView(TextView(context).apply {
+            text = "${formatNumber(distanceKm)} km"
+            textSize = 10.5f
+            setTextColor(Color.rgb(200, 210, 205))
+        })
+        row.addView(TextView(context).apply {
+            text = "  ·  "
+            textSize = 10.5f
+            setTextColor(Color.rgb(159, 181, 169))
+        })
+        row.addView(TextView(context).apply {
+            text = "${formatInt(minutes)} min"
+            textSize = 10.5f
+            setTextColor(Color.rgb(200, 210, 205))
+        })
+        if (targetPerKm > 0.0) {
+            val ratio = effectivePerKm / targetPerKm
+            row.addView(TextView(context).apply {
+                text = "  ·  "
+                textSize = 10.5f
+                setTextColor(Color.rgb(159, 181, 169))
+            })
+            row.addView(TextView(context).apply {
+                text = "${formatInt(ratio * 100.0)} meta"
+                textSize = 10f
+                setTextColor(Color.rgb(120, 255, 170))
+                typeface = Typeface.DEFAULT_BOLD
+            })
+        }
+        return row
+    }
+
+    /** Fila: Neto tras combustible (verde) · Hoy (verde claro) */
+    private fun buildNetoHoyRow(context: Context, net: Double, todayNet: Double, todayTrips: Int, accentText: Int): LinearLayout {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(2), 0, dp(2))
+        }
+        row.addView(TextView(context).apply {
+            text = "Neto tras combustible "
+            textSize = 10f
+            setTextColor(Color.rgb(180, 235, 205))
+        })
+        row.addView(TextView(context).apply {
+            text = money(net, "\$")
+            textSize = 14f
+            setTextColor(accentText)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        if (todayTrips > 0 || todayNet != 0.0) {
+            row.addView(TextView(context).apply {
+                text = "  ·  Hoy "
+                textSize = 10f
+                setTextColor(Color.rgb(159, 181, 169))
+            })
+            row.addView(TextView(context).apply {
+                text = money(todayNet, "\$")
+                textSize = 14f
+                setTextColor(Color.rgb(110, 231, 168))
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            row.addView(TextView(context).apply {
+                text = " · $todayTrips viajes"
+                textSize = 10f
+                setTextColor(Color.rgb(159, 181, 169))
+            })
+        }
+        return row
     }
 
     private fun attachBubbleDrag(
