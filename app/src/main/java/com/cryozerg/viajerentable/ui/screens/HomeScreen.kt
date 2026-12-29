@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -136,6 +137,32 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusChip(label = if (ocrActive) "OCR activa" else "OCR inactiva", active = ocrActive)
                 StatusChip(label = if (accessEnabled) "Accesibilidad activa" else "Accesibilidad off", active = accessEnabled)
+            }
+
+            if (!accessEnabled) {
+                SectionCard("¿Por qué no aparece el globo?", color = MaterialTheme.colorScheme.errorContainer) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "⚠️",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Activá la Accesibilidad para que la app detecte las ofertas y muestre el globo sobre Uber, Cabify, DiDi e inDrive.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            Text(
+                                "Solo se lee el texto visible de la oferta en tu dispositivo. No se comparte con nadie.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Button(onClick = onOpenSettings) { Text("Ir a Ajustes") }
+                    }
+                }
             }
 
             PlatformSelector(
